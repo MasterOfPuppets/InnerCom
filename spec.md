@@ -1,0 +1,59 @@
+# Missão: Construir uma app de Walkie-Talkie em Rede Local (MVP)
+
+Atua como um engenheiro de software sénior especialista em aplicações mobile multiplataforma e redes locais de baixa latência. O teu objetivo é arquitetar e desenvolver o MVP de uma aplicação de **walkie-talkie em rede Wi-Fi local (100% offline, zero contas, zero publicidade)**.
+
+## 1. Stack e Princípios Técnicos
+- **Objetivo:** Funcionar de forma idêntica e fiável em Android e iOS (Kotlin/Swift nativo, tu escolhes a melhor opção para áudio de baixa latência em segundo plano e mDNS).
+- **Zero Cloud / Zero Contas:** Toda a descoberta e comunicação acontecem estritamente na LAN (Wi-Fi local).
+- **Baixa Latência:** Transmissão de áudio via UDP com codec **Opus** (alvo: latência < 100 ms na mesma rede).
+- **Privacidade:** Sem rastreamento, sem anúncios, sem dependências externas em tempo de execução.
+
+## 2. Escopo do MVP (Implementar agora)
+1. **Descoberta automática na rede local:**
+   - Usar `mDNS / Zeroconf` para detetar automaticamente outros dispositivos com a app aberta na mesma rede.
+   - Atribuir um nome aleatório editável ao dispositivo (persistido localmente).
+   - Fallback básico caso pacotes multicast falhem ou sejam bloqueados pelo router.
+2. **Canais e Comunicação:**
+   - Canal **"Geral"** (broadcast/multicast local ou unicast para todos os pares descobertos).
+   - Comunicação **1-para-1** ao selecionar um dispositivo específico na lista.
+3. **Botão Push-to-Talk (PTT):**
+   - Botão central grande e responsivo: premir e segurar para transmitir, largar para ouvir.
+   - O microfone deve permanecer **totalmente desligado** quando não se está a transmitir (poupança de bateria).
+   - Ao transmitir em PTT, silenciar/mutar o altifalante local para evitar microfonia (*feedback*).
+4. **Feedback Visual e Sonoro:**
+   - Som subtil de início e fim de transmissão (*roger beep*).
+   - Indicação visual clara no ecrã de quem está a transmitir em tempo real.
+5. **Segundo Plano (Background):**
+   - **Android:** Implementar *Foreground Service* com notificação persistente para escuta com o ecrã bloqueado.
+   - **iOS:** Configurar corretamente `AVAudioSession` e *background modes* de áudio para evitar suspensão imediata.
+6. **UI/UX:**
+   - Ecrã único, limpo e moderno (suporte a tema escuro e claro).
+   - Alternador rápido entre **altifalante** e **auricular**.
+   - Fluxo de *onboarding* simples que explica claramente cada permissão antes de a pedir (microfone, rede local no iOS, notificações, otimização de bateria no Android).
+
+## 3. Caveats e Armadilhas Obrigatórias a Tratar
+- **Gestão de Foco de Áudio:** Lidar corretamente com `AudioFocus` (Android) e `AVAudioSession` (iOS) para pausar/atenuar música e ceder prioridade a chamadas telefónicas normais.
+- **AP Isolation / Falhas de Rede:** Detetar quando não é possível comunicar entre pares e apresentar uma mensagem de erro clara ao utilizador (em vez de falhar silenciosamente).
+- **Otimização de Bateria (Android):** Incluir uma verificação/aviso amigável para guiar o utilizador a desativar a otimização agressiva de bateria (especialmente útil em Xiaomi/Samsung/Huawei).
+- **Prevenção de Eco:** Garantir que não ocorre *feedback* acústico quando dois dispositivos estão próximos.
+- **Permissões Dinâmicas:** Tratar corretamente permissões de Android 13/14+ (notificações, microfone, rede) e iOS (Local Network permission + Privacy strings no `Info.plist`).
+
+## 4. Roadmap Futuro (NÃO implementar agora, apenas preparar a arquitetura)
+Mantém o código modular para facilitar estas adições futuras:
+- Canais nomeados e privados com PIN.
+- Encriptação ponta-a-ponta (DTLS/TLS) na LAN.
+- Modo *Toggle* (travar PTT), VOX (ativação por voz) e *Full-Duplex*.
+- Replay da última mensagem recebida (cache local).
+- Mapeamento de botões físicos (volume / auriculares Bluetooth).
+- Ligação sem router (Wi-Fi Direct / Hotspot) e versão Desktop.
+- **"Chamar" um dispositivo com a app fechada (apenas se for viável):** notificação push que acorda a app no destinatário.
+  - Com a app terminada, nada escuta na LAN, logo não há solução 100% local; exigiria push via internet (ex.: FCM com mensagens de alta prioridade) e um servidor de relay.
+  - Por colidir com os princípios *Zero Cloud / Zero Contas*, só avançar como funcionalidade **opcional e desligada por omissão**, sem contas nem dados pessoais (apenas tokens anónimos).
+  - Antes de implementar: validar viabilidade (custo/manutenção do relay, dependência dos Google Play Services, restrições de arranque do Foreground Service `microphone` a partir de push no Android 14+).
+
+## 5. Como Executar (Passo a Passo)
+Antes de escreveres código:
+1. Apresenta a **arquitetura proposta** (stack escolhida, bibliotecas de áudio/Opus/mDNS, estrutura de pastas e estratégia para background no Android/iOS).
+2. Aguarda a minha aprovação ou avança apenas após validar eventuais dependências nativas críticas.
+3. Depois de aprovado, implementa o projeto de forma incremental (Setup → Rede/mDNS → Áudio UDP/Opus → PTT & UI → Background & Permissões → Testes/Logs).
+4. Em cada etapa, explica brevemente o que fizeste e como posso testar em dois dispositivos reais na mesma rede Wi-Fi.
