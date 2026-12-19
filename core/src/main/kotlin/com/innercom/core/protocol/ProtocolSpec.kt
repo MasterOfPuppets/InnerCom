@@ -1,6 +1,9 @@
 package com.innercom.core.protocol
 
-/** Wire-level constants shared by every platform. Must match docs/protocol.md. */
+/**
+ * Wire-format constants shared by every platform; changing them breaks interoperability.
+ * Must match docs/protocol.md. Tunable values live in NetworkSettings.
+ */
 object ProtocolSpec {
     const val VERSION = 1
 
@@ -8,7 +11,6 @@ object ProtocolSpec {
     const val MAGIC_SECOND_BYTE = 0x43
     const val HEADER_SIZE_BYTES = 22
 
-    const val DEFAULT_PORT = 47820
     const val MAX_PACKET_SIZE_BYTES = 1400
     const val MAX_DEVICE_NAME_BYTES = 64
 
@@ -16,11 +18,6 @@ object ProtocolSpec {
     const val TXT_KEY_DEVICE_ID = "id"
     const val TXT_KEY_PROTOCOL_VERSION = "v"
     const val TXT_KEY_CAPABILITIES = "caps"
-
-    const val ANNOUNCE_INTERVAL_MILLIS = 2_000L
-    const val HEARTBEAT_INTERVAL_MILLIS = 2_000L
-    const val PEER_TIMEOUT_MILLIS = 6_000L
-    const val CONTROL_PACKET_REPETITIONS = 3
 }
 
 /** Fixed audio format so every platform can interoperate without negotiation. */

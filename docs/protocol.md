@@ -5,10 +5,21 @@ This document is the contract between InnerCom implementations on any platform
 `core/src/main/kotlin/com/innercom/core/protocol`. Any change to the wire format
 requires updating this document and, if not backwards compatible, the protocol version.
 
+Values marked *(tunable)* are defaults: each device may change them in its network settings
+(`NetworkSettings` in the reference implementation). Everything else is fixed wire format.
+
+| Tunable setting              | Default  | Notes                                                       |
+|------------------------------|----------|-------------------------------------------------------------|
+| UDP port                     | 47820    | Broadcast fallback only works between devices on the same port |
+| Announce interval            | 2 s      | Broadcast fallback only                                     |
+| Heartbeat interval           | 2 s      |                                                             |
+| Peer timeout                 | 6 s      | Should be at least 3× the heartbeat interval of the peers   |
+| Control packet repetitions   | 3        | Copies of `TALK_START` / `TALK_END`                         |
+
 ## 1. Transport
 
-- All packets are UDP datagrams on the LAN. Default port: **47820** (same port for control and audio).
-- A device may use another port if 47820 is taken; it advertises its real port via mDNS and `ANNOUNCE`.
+- All packets are UDP datagrams on the LAN, on a single port for control and audio: **47820** *(tunable)*.
+- A device using another port advertises its real port via mDNS and `ANNOUNCE`.
 - Maximum datagram size: **1400 bytes** (stays below a typical 1500-byte Ethernet/Wi-Fi MTU).
 - The "General" channel is sent as **unicast to every known peer** (more reliable than multicast on home routers).
 - All multi-byte integers are **big-endian** (network byte order). Strings are **UTF-8**.
@@ -31,8 +42,8 @@ The display name is taken from `ANNOUNCE`, not from the service instance name.
 
 ### 2.2 Broadcast fallback
 
-When multicast is blocked, each device broadcasts `ANNOUNCE` to `255.255.255.255:47820`
-(and to the subnet broadcast address) every **2 s**. A device that receives an `ANNOUNCE`
+When multicast is blocked, each device broadcasts `ANNOUNCE` to `255.255.255.255` (and to the
+subnet broadcast address) on its configured port every **2 s** *(tunable)*. A device that receives an `ANNOUNCE`
 from an unknown peer replies with its own `ANNOUNCE` by unicast.
 
 ## 3. Packet format
@@ -69,12 +80,12 @@ Unknown bits must be ignored. A receive-only device (e.g. a TV without a microph
 
 ## 4. Behaviour
 
-- **Liveness:** every device sends `HEARTBEAT` to each known peer every **2 s**. Any valid packet
-  from a peer refreshes it; a peer is considered gone after **6 s** without packets.
+- **Liveness:** every device sends `HEARTBEAT` to each known peer every **2 s** *(tunable)*. Any valid
+  packet from a peer refreshes it; a peer is considered gone after **6 s** *(tunable)* without packets.
 - **Reachability / AP isolation:** if a peer is visible via mDNS or broadcast but no unicast packet
   from it arrives within the timeout, the network is likely isolating clients; the UI must warn the user.
 - **Transmission:** a transmission starts with `TALK_START`, carries `AUDIO` frames and ends with `TALK_END`.
-  `TALK_START` and `TALK_END` are sent **3 times** (UDP may lose packets); receivers deduplicate by
+  `TALK_START` and `TALK_END` are sent **3 times** *(tunable)* (UDP may lose packets); receivers deduplicate by
   (`senderId`, `talkId`). `talkId` is random per transmission.
 - **Direct talk:** `scope = Direct` packets are sent only to the selected peer.
 - **Loss handling:** `frameIndex` starts at 0 per transmission and increments by 1 per frame (wrapping at 2³²).
