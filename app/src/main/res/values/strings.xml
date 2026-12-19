@@ -1,4 +1,13 @@
 <resources>
     <string name="app_name" translatable="false">InnerCom</string>
-    <string name="main_setup_ready">Project setup ready</string>
+
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+
+    <string name="device_name_label">This device</string>
+    <string name="device_name_rename">Rename</string>
+    <string name="device_name_dialog_title">Device name</string>
+    <string name="device_name_random">Random</string>
+    <string name="device_name_error_empty">Name cannot be empty</string>
+    <string name="device_name_error_too_long">Name is too long</string>
 </resources>

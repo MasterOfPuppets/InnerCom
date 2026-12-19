@@ -2,45 +2,93 @@ package com.innercom.presentation.main
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.innercom.R
 import com.innercom.presentation.theme.InnerComTheme
+import org.koin.androidx.compose.koinViewModel
 
 @Composable
-fun MainScreen() {
+fun MainScreen(viewModel: MainViewModel = koinViewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    MainContent(
+        state = state,
+        actions = NameActions(
+            onRenameClick = viewModel::onRenameClick,
+            onNameTextChange = viewModel::onNameTextChange,
+            onRandomNameClick = viewModel::onRandomNameClick,
+            onConfirm = viewModel::onRenameConfirm,
+            onDismiss = viewModel::onRenameDismiss,
+        ),
+    )
+}
+
+@Composable
+private fun MainContent(state: MainUiState, actions: NameActions) {
     Scaffold { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .padding(innerPadding)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
                 text = stringResource(R.string.app_name),
                 style = MaterialTheme.typography.headlineMedium,
             )
-            Text(
-                text = stringResource(R.string.main_setup_ready),
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            state.deviceName?.let { DeviceNameCard(it, actions.onRenameClick) }
+        }
+    }
+    state.nameEditor?.let { RenameDeviceDialog(it, actions) }
+}
+
+@Composable
+private fun DeviceNameCard(deviceName: String, onRenameClick: () -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.device_name_label),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                Text(
+                    text = deviceName,
+                    style = MaterialTheme.typography.titleLarge,
+                )
+            }
+            TextButton(onClick = onRenameClick) {
+                Text(stringResource(R.string.device_name_rename))
+            }
         }
     }
 }
 
 @Preview(showBackground = true)
 @Composable
-private fun MainScreenPreview() {
+private fun MainContentPreview() {
     InnerComTheme {
-        MainScreen()
+        MainContent(
+            state = MainUiState(deviceName = "Groovy Lamarr"),
+            actions = NameActions(),
+        )
     }
 }
