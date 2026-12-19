@@ -30,12 +30,21 @@
 
 ### Âmbito
 - Walkie-talkie em LAN (100% offline, sem contas, sem anúncios). Requisitos completos em `spec.md`.
-- **Apenas Android nesta fase.** iOS fica para mais tarde: manter domínio e protocolo independentes da plataforma (sem APIs Android no `domain`) para facilitar uma futura migração para KMP.
+- **Apenas Android nesta fase**, mas sem comprometer outras plataformas no futuro (PC, browser/iOS via ponte, iOS nativo, Android TV).
+
+### Princípios multiplataforma
+- O **protocolo de rede** é o contrato entre plataformas: documentado em `docs/protocol.md`, binário, versionado, sem nada específico de Android/Kotlin. Qualquer alteração ao formato exige atualizar o documento e a versão.
+- Áudio fixo: **Opus 48 kHz mono, frames de 20 ms**.
+- Identidade por **UUID estável** por dispositivo, nunca por IP.
+- Cada par anuncia **capacidades** (transmitir, ouvir, versão do protocolo); dispositivos "só ouvir" (ex.: TV sem microfone) são válidos.
+- Cabeçalho com campo de flags reservado para encriptação e canais com PIN.
+- Browsers não suportam UDP nem mDNS: integração futura via ponte WebSocket/WebRTC num dispositivo da rede (atrás da interface `AudioTransport`).
 
 ### Stack
 - **Linguagem:** Kotlin (sem Java novo).
 - **UI:** Jetpack Compose + Material 3, ecrã único, tema claro/escuro.
-- **Min SDK:** 26 (Android 8.0). **Target/Compile SDK:** a versão estável mais recente.
+- **Min SDK:** 26 (Android 8.0). **Compile SDK:** 36.1. **Target SDK:** 36.
+- **Módulos Gradle:** `:core` (Kotlin/JVM puro, sem dependências Android — convertível em Kotlin Multiplatform) e `:app` (Android).
 - **Build:** Gradle Kotlin DSL (`*.gradle.kts`) com version catalog (`gradle/libs.versions.toml`).
 - **Concorrência:** Kotlin Coroutines + Flow/StateFlow (sem RxJava, sem `Thread` manual fora do pipeline de áudio).
 - **DI:** Koin.
@@ -52,20 +61,22 @@
 
 ### Arquitetura
 - **Clean Architecture + MVVM:** camadas `presentation` → `domain` → `data`; dependências apontam sempre para dentro.
-- `domain`: modelos, interfaces de repositório/serviço e casos de uso em Kotlin puro (sem `android.*`).
-- `data`: implementações (mDNS, UDP, áudio, Opus/JNI, DataStore).
+- `:core` → `com.innercom.core.domain` (modelos, interfaces, casos de uso), `com.innercom.core.protocol` (formato dos pacotes) e `com.innercom.core.logging`.
+- `:app` → `com.innercom.data` (mDNS, UDP, áudio, Opus/JNI, DataStore), `com.innercom.service` (Foreground Service), `com.innercom.presentation` (Compose + ViewModels), `com.innercom.di` (módulos Koin).
 - `presentation`: Composables sem lógica + ViewModels que expõem um único `StateFlow<UiState>` e recebem eventos.
 - Preparar pontos de extensão para o roadmap (canais com PIN, encriptação, VOX/toggle/full-duplex, replay, botões físicos, Wi-Fi Direct) através de interfaces, sem os implementar.
 
 ### Convenções
-- Package base: `com.innercom` (ajustar se necessário antes do setup).
+- Package base: `com.innercom`.
 - Organização por feature dentro de cada camada (ex.: `discovery`, `audio`, `ptt`, `channel`, `settings`, `onboarding`).
-- Strings visíveis ao utilizador em `res/values/strings.xml` (sem texto hardcoded nos Composables).
-- Logs via wrapper próprio sobre `android.util.Log` com tag por componente; nunca registar conteúdo de áudio.
+- **Todas** as strings visíveis ao utilizador (UI, notificações, mensagens de erro, onboarding) vivem em `res/values/strings.xml` e são localizáveis; nunca texto hardcoded no código.
+- Idioma inicial: **apenas inglês**. Outras línguas entram mais tarde como `res/values-<locale>/strings.xml`, sem alterar código.
+- Mensagens produzidas no `:core` são expostas como identificadores/tipos (ex.: enum de erro), nunca como texto; a tradução acontece na camada de apresentação.
+- Logs via interface `Logger` do `:core`, implementada no Android sobre `android.util.Log`; nunca registar conteúdo de áudio.
 
 ### Comandos de validação
 - Build: `./gradlew assembleDebug`
-- Testes unitários: `./gradlew testDebugUnitTest`
+- Testes unitários: `./gradlew :core:test testDebugUnitTest`
 - Lint: `./gradlew lint`
 
 ### Testes
