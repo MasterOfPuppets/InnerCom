@@ -8,12 +8,15 @@ import com.innercom.core.protocol.DecodeResult
 import com.innercom.core.protocol.Packet
 import com.innercom.core.protocol.PacketCodec
 import com.innercom.core.protocol.ProtocolSpec
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.net.DatagramPacket
@@ -29,22 +32,21 @@ class UdpPacketTransport(
     private val logger: Logger,
 ) : PacketTransport {
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val packets = MutableSharedFlow<ReceivedPacket>(extraBufferCapacity = INCOMING_BUFFER_PACKETS)
+
     @Volatile
     private var socket: DatagramSocket? = null
+    private var receiveJob: Job? = null
 
     override suspend fun open(preferredPort: Int): Int = withContext(Dispatchers.IO) {
         val opened = bindPreferringPort(preferredPort)
         socket = opened
+        receiveJob = scope.launch { receiveLoop(opened) }
         opened.localPort
     }
 
-    override fun incoming(): Flow<ReceivedPacket> = flow {
-        val activeSocket = requireSocket()
-        val buffer = ByteArray(ProtocolSpec.MAX_PACKET_SIZE_BYTES)
-        while (currentCoroutineContext().isActive && !activeSocket.isClosed) {
-            receiveOrNull(activeSocket, buffer)?.let { emit(it) }
-        }
-    }.flowOn(Dispatchers.IO)
+    override fun incoming(): Flow<ReceivedPacket> = packets.asSharedFlow()
 
     override suspend fun send(packet: Packet, to: PeerAddress): Boolean = withContext(Dispatchers.IO) {
         val address = resolveOrNull(to.host) ?: return@withContext false
@@ -59,8 +61,23 @@ class UdpPacketTransport(
     }
 
     override fun close() {
+        receiveJob?.cancel()
+        receiveJob = null
         socket?.close()
         socket = null
+    }
+
+    private suspend fun CoroutineScope.receiveLoop(activeSocket: DatagramSocket) {
+        val buffer = ByteArray(ProtocolSpec.MAX_PACKET_SIZE_BYTES)
+        while (isActive && !activeSocket.isClosed) {
+            val received = try {
+                receiveOrNull(activeSocket, buffer)
+            } catch (error: IOException) {
+                logger.error(TAG, "Receiving stopped", error)
+                return
+            }
+            received?.let { packets.emit(it) }
+        }
     }
 
     private fun bindPreferringPort(preferredPort: Int): DatagramSocket = try {
@@ -120,12 +137,10 @@ class UdpPacketTransport(
         }
     }
 
-    private fun requireSocket(): DatagramSocket =
-        checkNotNull(socket) { "Transport must be opened before receiving" }
-
     private companion object {
         const val TAG = "UdpTransport"
         const val ANY_PORT = 0
         const val RECEIVE_TIMEOUT_MILLIS = 500
+        const val INCOMING_BUFFER_PACKETS = 256
     }
 }

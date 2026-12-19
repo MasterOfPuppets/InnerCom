@@ -1,5 +1,19 @@
 package com.innercom.di
 
+import com.innercom.core.domain.audio.AudioCapture
+import com.innercom.core.domain.audio.AudioCodecFactory
+import com.innercom.core.domain.audio.AudioPlayback
+import com.innercom.core.domain.audio.AudioReceiver
+import com.innercom.core.domain.audio.AudioTransmitter
+import com.innercom.core.domain.audio.ObserveActiveSpeakerUseCase
+import com.innercom.core.domain.audio.RunAudioReceiverUseCase
+import com.innercom.core.domain.audio.TransmitAudioUseCase
+import com.innercom.core.domain.settings.AudioSettingsRepository
+import com.innercom.data.audio.AndroidAudioCapture
+import com.innercom.data.audio.AndroidAudioPlayback
+import com.innercom.data.audio.AudioDispatchers
+import com.innercom.data.codec.OpusCodecFactory
+import com.innercom.data.settings.DataStoreAudioSettingsRepository
 import com.innercom.core.domain.discovery.DiscoveryEngine
 import com.innercom.core.domain.discovery.ObservePeersUseCase
 import com.innercom.core.domain.discovery.PeerDirectory
@@ -26,6 +40,7 @@ import com.innercom.data.settings.settingsDataStore
 import com.innercom.data.transport.BroadcastAddressProvider
 import com.innercom.data.transport.UdpPacketTransport
 import com.innercom.presentation.main.MainViewModel
+import com.innercom.presentation.talk.TalkViewModel
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.singleOf
@@ -41,6 +56,11 @@ val dataModule = module {
     single<PacketTransport> { UdpPacketTransport(get(), get()) }
     single { MulticastLockHolder(androidContext()) }
     single<ServiceDiscovery> { NsdServiceDiscovery(androidContext(), get(), get()) }
+    single<AudioSettingsRepository> { DataStoreAudioSettingsRepository(get(), get()) }
+    single { AudioDispatchers() }
+    single<AudioCodecFactory> { OpusCodecFactory() }
+    single<AudioCapture> { AndroidAudioCapture(androidContext(), get<AudioDispatchers>().capture, get()) }
+    single<AudioPlayback> { AndroidAudioPlayback(get()) }
 }
 
 val domainModule = module {
@@ -54,10 +74,16 @@ val domainModule = module {
     factoryOf(::RenameDeviceUseCase)
     factoryOf(::RunPeerDiscoveryUseCase)
     factoryOf(::ObservePeersUseCase)
+    single { AudioTransmitter(get(), get(), get(), get(), get<AudioDispatchers>().capture) }
+    single { AudioReceiver(get(), get(), get(), get(), get(), get<AudioDispatchers>().playback) }
+    factoryOf(::TransmitAudioUseCase)
+    factoryOf(::RunAudioReceiverUseCase)
+    factoryOf(::ObserveActiveSpeakerUseCase)
 }
 
 val presentationModule = module {
     viewModelOf(::MainViewModel)
+    viewModelOf(::TalkViewModel)
 }
 
 val appModules = listOf(dataModule, domainModule, presentationModule)

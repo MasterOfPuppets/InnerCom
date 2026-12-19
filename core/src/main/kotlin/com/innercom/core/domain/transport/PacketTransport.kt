@@ -15,7 +15,10 @@ interface PacketTransport {
     /** Binds to [preferredPort], falling back to any free port. Returns the bound port. */
     suspend fun open(preferredPort: Int): Int
 
-    /** Valid InnerCom packets only; undecodable datagrams are dropped. */
+    /**
+     * Hot stream of valid InnerCom packets received while open, shared by all collectors
+     * (discovery and audio). Undecodable datagrams are dropped.
+     */
     fun incoming(): Flow<ReceivedPacket>
 
     /** Returns false when the datagram could not be sent. */

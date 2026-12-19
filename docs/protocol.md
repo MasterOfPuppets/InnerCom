@@ -99,6 +99,11 @@ Unknown bits must be ignored. A receive-only device (e.g. a TV without a microph
 - **Loss handling:** `frameIndex` starts at 0 per transmission and increments by 1 per frame (wrapping at 2³²).
   Receivers use it for ordering and to run Opus packet-loss concealment on gaps.
 - If `AUDIO` arrives without a known `TALK_START`, the receiver treats it as an implicit start.
+- **Half-duplex:** a receiver plays one transmission at a time; packets of other speakers are ignored
+  until the current transmission ends. Repeated control packets of a finished transmission are ignored.
+- A transmission without `TALK_END` ends after **500 ms** *(tunable, receiver-side)* without packets.
+- Receivers buffer **60 ms** *(tunable, receiver-side)* before playing, to absorb network jitter.
+  Playout delay, stream timeout, bitrate and expected loss are local choices and do not affect interoperability.
 
 ## 5. Audio
 

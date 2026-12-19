@@ -20,6 +20,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.innercom.R
+import com.innercom.presentation.talk.TalkPanel
 import com.innercom.presentation.theme.InnerComTheme
 import org.koin.androidx.compose.koinViewModel
 
@@ -35,11 +36,16 @@ fun MainScreen(viewModel: MainViewModel = koinViewModel()) {
             onConfirm = viewModel::onRenameConfirm,
             onDismiss = viewModel::onRenameDismiss,
         ),
+        talkPanel = { TalkPanel() },
     )
 }
 
 @Composable
-private fun MainContent(state: MainUiState, actions: NameActions) {
+private fun MainContent(
+    state: MainUiState,
+    actions: NameActions,
+    talkPanel: @Composable () -> Unit = {},
+) {
     Scaffold { innerPadding ->
         Column(
             modifier = Modifier
@@ -55,6 +61,7 @@ private fun MainContent(state: MainUiState, actions: NameActions) {
             state.deviceName?.let { DeviceNameCard(it, actions.onRenameClick) }
             if (state.showIsolationWarning) IsolationWarning()
             PeerList(peers = state.peers, modifier = Modifier.weight(1f))
+            talkPanel()
         }
     }
     state.nameEditor?.let { RenameDeviceDialog(it, actions) }

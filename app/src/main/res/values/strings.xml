@@ -18,4 +18,11 @@
     <string name="peer_status_online">Online</string>
     <string name="peer_status_unreachable">Unreachable</string>
     <string name="peer_status_incompatible">Update required</string>
+
+    <string name="talk_button_idle">Hold to talk</string>
+    <string name="talk_button_transmitting">Talking…</string>
+    <string name="talk_receiving_from">%1$s is talking</string>
+    <string name="talk_receiving_unknown">Someone is talking</string>
+    <string name="talk_error_permission">Microphone permission is required to talk</string>
+    <string name="talk_error_microphone">Could not use the microphone</string>
 </resources>
