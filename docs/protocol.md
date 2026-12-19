@@ -1,0 +1,96 @@
+# InnerCom LAN Protocol — version 1
+
+This document is the contract between InnerCom implementations on any platform
+(Android, desktop, iOS, browser bridges). The reference implementation lives in
+`core/src/main/kotlin/com/innercom/core/protocol`. Any change to the wire format
+requires updating this document and, if not backwards compatible, the protocol version.
+
+## 1. Transport
+
+- All packets are UDP datagrams on the LAN. Default port: **47820** (same port for control and audio).
+- A device may use another port if 47820 is taken; it advertises its real port via mDNS and `ANNOUNCE`.
+- Maximum datagram size: **1400 bytes** (stays below a typical 1500-byte Ethernet/Wi-Fi MTU).
+- The "General" channel is sent as **unicast to every known peer** (more reliable than multicast on home routers).
+- All multi-byte integers are **big-endian** (network byte order). Strings are **UTF-8**.
+
+## 2. Discovery
+
+### 2.1 mDNS / DNS-SD (primary)
+
+- Service type: `_innercom._udp`, service port = the device's UDP port.
+- Service instance name: free text (usually the device name; may get a suffix on collision).
+- TXT records:
+
+| Key    | Value                                                   |
+|--------|---------------------------------------------------------|
+| `id`   | Device id, canonical UUID text (`8-4-4-4-12`, lowercase) |
+| `v`    | Protocol version (decimal), currently `1`               |
+| `caps` | Capabilities bitmask (decimal), see 3.3                 |
+
+The display name is taken from `ANNOUNCE`, not from the service instance name.
+
+### 2.2 Broadcast fallback
+
+When multicast is blocked, each device broadcasts `ANNOUNCE` to `255.255.255.255:47820`
+(and to the subnet broadcast address) every **2 s**. A device that receives an `ANNOUNCE`
+from an unknown peer replies with its own `ANNOUNCE` by unicast.
+
+## 3. Packet format
+
+### 3.1 Header (22 bytes, all packets)
+
+| Offset | Size | Field     | Description                                                   |
+|--------|------|-----------|---------------------------------------------------------------|
+| 0      | 2    | magic     | `0x49 0x43` (ASCII `IC`)                                      |
+| 2      | 1    | version   | `1`                                                           |
+| 3      | 1    | type      | Packet type, see 3.2                                          |
+| 4      | 1    | flags     | Must be `0` in version 1. Reserved for encryption / PIN channels |
+| 5      | 1    | reserved  | Must be written as `0` and ignored on read                    |
+| 6      | 16   | senderId  | Sender's device id (UUID, 128 bits, most significant first)   |
+
+### 3.2 Packet types
+
+| Code | Name         | Payload                                                          |
+|------|--------------|------------------------------------------------------------------|
+| 1    | `ANNOUNCE`   | caps `u8`, port `u16`, nameLength `u8` (1–64), name (UTF-8)      |
+| 2    | `HEARTBEAT`  | none                                                             |
+| 3    | `TALK_START` | talkId `u32`, scope `u8` (`0` = General, `1` = Direct)           |
+| 4    | `AUDIO`      | talkId `u32`, frameIndex `u32`, frameLength `u16` (1–1275), Opus frame |
+| 5    | `TALK_END`   | talkId `u32`                                                     |
+
+### 3.3 Capabilities bitmask
+
+| Bit | Meaning      |
+|-----|--------------|
+| 0   | Can transmit |
+| 1   | Can receive  |
+
+Unknown bits must be ignored. A receive-only device (e.g. a TV without a microphone) announces `0b10`.
+
+## 4. Behaviour
+
+- **Liveness:** every device sends `HEARTBEAT` to each known peer every **2 s**. Any valid packet
+  from a peer refreshes it; a peer is considered gone after **6 s** without packets.
+- **Reachability / AP isolation:** if a peer is visible via mDNS or broadcast but no unicast packet
+  from it arrives within the timeout, the network is likely isolating clients; the UI must warn the user.
+- **Transmission:** a transmission starts with `TALK_START`, carries `AUDIO` frames and ends with `TALK_END`.
+  `TALK_START` and `TALK_END` are sent **3 times** (UDP may lose packets); receivers deduplicate by
+  (`senderId`, `talkId`). `talkId` is random per transmission.
+- **Direct talk:** `scope = Direct` packets are sent only to the selected peer.
+- **Loss handling:** `frameIndex` starts at 0 per transmission and increments by 1 per frame (wrapping at 2³²).
+  Receivers use it for ordering and to run Opus packet-loss concealment on gaps.
+- If `AUDIO` arrives without a known `TALK_START`, the receiver treats it as an implicit start.
+
+## 5. Audio
+
+- Codec: **Opus**, 48 kHz, mono, **20 ms frames** (960 samples), VOIP application mode.
+- One Opus frame per `AUDIO` packet.
+
+## 6. Compatibility rules
+
+- Receivers silently drop packets with a wrong magic, a different version, an unknown type,
+  or non-zero flags they do not understand.
+- Receivers must **ignore trailing bytes** after the known payload; future minor revisions may
+  append fields without changing the version.
+- Breaking changes increment `version`; devices only talk to peers with the same version and should
+  show an "update required" hint when they see a peer with another version.

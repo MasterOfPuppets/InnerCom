@@ -70,6 +70,7 @@
 - Package base: `com.innercom`.
 - Organização por feature dentro de cada camada (ex.: `discovery`, `audio`, `ptt`, `channel`, `settings`, `onboarding`).
 - **Todas** as strings visíveis ao utilizador (UI, notificações, mensagens de erro, onboarding) vivem em `res/values/strings.xml` e são localizáveis; nunca texto hardcoded no código.
+- Exceção: o nome da app (`app_name` = "InnerCom") é marca e fica `translatable="false"`.
 - Idioma inicial: **apenas inglês**. Outras línguas entram mais tarde como `res/values-<locale>/strings.xml`, sem alterar código.
 - Mensagens produzidas no `:core` são expostas como identificadores/tipos (ex.: enum de erro), nunca como texto; a tradução acontece na camada de apresentação.
 - Logs via interface `Logger` do `:core`, implementada no Android sobre `android.util.Log`; nunca registar conteúdo de áudio.
