@@ -79,6 +79,14 @@
 - Build: `./gradlew assembleDebug`
 - Testes unitários: `./gradlew :core:test testDebugUnitTest`
 - Lint: `./gradlew lint`
+- Testes instrumentados (precisam de dispositivo; não usar `connectedAndroidTest`, que desinstala a app e apaga a identidade guardada):
+  `./gradlew installDebug installDebugAndroidTest` seguido de
+  `adb shell am instrument -w com.innercom.test/androidx.test.runner.AndroidJUnitRunner`
+
+### Código nativo
+- libopus é um submódulo git em `third_party/opus`, fixo numa tag de release (atualmente `v1.6.1`). Clonar com `git clone --recurse-submodules` ou correr `git submodule update --init`.
+- NDK e CMake fixos em `app/build.gradle.kts` (`ndkVersion`, `externalNativeBuild.cmake.version`); o Gradle instala-os automaticamente no SDK.
+- O Opus é sempre compilado com `-O2`, mesmo em debug, para que os testes de latência sejam realistas.
 
 ### Testes
 - Testes unitários (JUnit + kotlinx-coroutines-test) para `domain` e ViewModels.
