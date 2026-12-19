@@ -53,6 +53,8 @@ private fun MainContent(state: MainUiState, actions: NameActions) {
                 style = MaterialTheme.typography.headlineMedium,
             )
             state.deviceName?.let { DeviceNameCard(it, actions.onRenameClick) }
+            if (state.showIsolationWarning) IsolationWarning()
+            PeerList(peers = state.peers, modifier = Modifier.weight(1f))
         }
     }
     state.nameEditor?.let { RenameDeviceDialog(it, actions) }

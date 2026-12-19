@@ -10,4 +10,12 @@
     <string name="device_name_random">Random</string>
     <string name="device_name_error_empty">Name cannot be empty</string>
     <string name="device_name_error_too_long">Name is too long</string>
+
+    <string name="peers_title">Nearby devices</string>
+    <string name="peers_empty">Looking for devices on this Wi-Fi network…</string>
+    <string name="peers_isolation_warning">Some devices are visible but cannot be reached. Your router may be isolating devices from each other (AP isolation). Try another network or disable client isolation on the router.</string>
+    <string name="peer_status_connecting">Connecting…</string>
+    <string name="peer_status_online">Online</string>
+    <string name="peer_status_unreachable">Unreachable</string>
+    <string name="peer_status_incompatible">Update required</string>
 </resources>

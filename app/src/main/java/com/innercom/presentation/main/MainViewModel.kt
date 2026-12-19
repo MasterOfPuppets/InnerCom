@@ -2,6 +2,8 @@ package com.innercom.presentation.main
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.innercom.core.domain.discovery.ObservePeersUseCase
+import com.innercom.core.domain.discovery.RunPeerDiscoveryUseCase
 import com.innercom.core.domain.identity.DeviceNameGenerator
 import com.innercom.core.domain.identity.InitializeDeviceIdentityUseCase
 import com.innercom.core.domain.identity.ObserveDeviceIdentityUseCase
@@ -18,6 +20,8 @@ class MainViewModel(
     private val observeDeviceIdentity: ObserveDeviceIdentityUseCase,
     private val renameDevice: RenameDeviceUseCase,
     private val nameGenerator: DeviceNameGenerator,
+    private val runPeerDiscovery: RunPeerDiscoveryUseCase,
+    private val observePeers: ObservePeersUseCase,
 ) : ViewModel() {
 
     private val mutableState = MutableStateFlow(MainUiState())
@@ -26,6 +30,8 @@ class MainViewModel(
     init {
         viewModelScope.launch { initializeDeviceIdentity() }
         viewModelScope.launch { collectIdentity() }
+        viewModelScope.launch { runPeerDiscovery() }
+        viewModelScope.launch { collectPeers() }
     }
 
     fun onRenameClick() {
@@ -53,6 +59,12 @@ class MainViewModel(
     private suspend fun collectIdentity() {
         observeDeviceIdentity().collect { identity ->
             mutableState.update { it.copy(deviceName = identity.name) }
+        }
+    }
+
+    private suspend fun collectPeers() {
+        observePeers().collect { peers ->
+            mutableState.update { it.copy(peers = peers) }
         }
     }
 

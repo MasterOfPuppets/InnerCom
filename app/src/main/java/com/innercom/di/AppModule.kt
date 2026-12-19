@@ -1,5 +1,11 @@
 package com.innercom.di
 
+import com.innercom.core.domain.discovery.DiscoveryEngine
+import com.innercom.core.domain.discovery.ObservePeersUseCase
+import com.innercom.core.domain.discovery.PeerDirectory
+import com.innercom.core.domain.discovery.PeerDiscoveryEngine
+import com.innercom.core.domain.discovery.RunPeerDiscoveryUseCase
+import com.innercom.core.domain.discovery.ServiceDiscovery
 import com.innercom.core.domain.identity.DeviceIdentityRepository
 import com.innercom.core.domain.identity.DeviceNameGenerator
 import com.innercom.core.domain.identity.DeviceNameValidator
@@ -7,14 +13,22 @@ import com.innercom.core.domain.identity.InitializeDeviceIdentityUseCase
 import com.innercom.core.domain.identity.ObserveDeviceIdentityUseCase
 import com.innercom.core.domain.identity.RenameDeviceUseCase
 import com.innercom.core.domain.settings.NetworkSettingsRepository
+import com.innercom.core.domain.time.Clock
+import com.innercom.core.domain.time.MonotonicClock
+import com.innercom.core.domain.transport.PacketTransport
 import com.innercom.core.logging.Logger
+import com.innercom.data.discovery.MulticastLockHolder
+import com.innercom.data.discovery.NsdServiceDiscovery
 import com.innercom.data.identity.DataStoreDeviceIdentityRepository
 import com.innercom.data.logging.AndroidLogger
 import com.innercom.data.settings.DataStoreNetworkSettingsRepository
 import com.innercom.data.settings.settingsDataStore
+import com.innercom.data.transport.BroadcastAddressProvider
+import com.innercom.data.transport.UdpPacketTransport
 import com.innercom.presentation.main.MainViewModel
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.factoryOf
+import org.koin.core.module.dsl.singleOf
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 
@@ -23,14 +37,23 @@ val dataModule = module {
     single { androidContext().settingsDataStore }
     single<DeviceIdentityRepository> { DataStoreDeviceIdentityRepository(get(), get()) }
     single<NetworkSettingsRepository> { DataStoreNetworkSettingsRepository(get(), get()) }
+    singleOf(::BroadcastAddressProvider)
+    single<PacketTransport> { UdpPacketTransport(get(), get()) }
+    single { MulticastLockHolder(androidContext()) }
+    single<ServiceDiscovery> { NsdServiceDiscovery(androidContext(), get(), get()) }
 }
 
 val domainModule = module {
+    single<Clock> { MonotonicClock }
+    singleOf(::PeerDirectory)
+    single<PeerDiscoveryEngine> { DiscoveryEngine(get(), get(), get(), get(), get()) }
     factory { DeviceNameGenerator() }
     factoryOf(::DeviceNameValidator)
     factoryOf(::InitializeDeviceIdentityUseCase)
     factoryOf(::ObserveDeviceIdentityUseCase)
     factoryOf(::RenameDeviceUseCase)
+    factoryOf(::RunPeerDiscoveryUseCase)
+    factoryOf(::ObservePeersUseCase)
 }
 
 val presentationModule = module {

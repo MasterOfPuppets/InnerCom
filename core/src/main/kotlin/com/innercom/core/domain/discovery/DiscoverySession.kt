@@ -1,0 +1,108 @@
+package com.innercom.core.domain.discovery
+
+import com.innercom.core.domain.model.PeerAddress
+import com.innercom.core.domain.settings.NetworkSettings
+import com.innercom.core.domain.time.Clock
+import com.innercom.core.domain.transport.PacketTransport
+import com.innercom.core.domain.transport.ReceivedPacket
+import com.innercom.core.logging.Logger
+import com.innercom.core.protocol.Packet
+import com.innercom.core.protocol.ProtocolSpec
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/** One discovery run for a fixed identity and settings. Confined to a single thread. */
+internal class DiscoverySession(
+    private val local: LocalService,
+    private val settings: NetworkSettings,
+    private val transport: PacketTransport,
+    private val serviceDiscovery: ServiceDiscovery,
+    private val directory: PeerDirectory,
+    private val clock: Clock,
+    private val logger: Logger,
+) {
+
+    private val registry = PeerRegistry(settings.peerTimeoutMillis)
+    private val ownId = local.identity.id
+    private val ownAnnounce = Packet.Announce(ownId, local.identity.name, local.capabilities, local.port)
+
+    suspend fun run() = coroutineScope {
+        launch { transport.incoming().collect(::onReceived) }
+        launch { serviceDiscovery.advertiseAndBrowse(local).collect(::onServiceEvent) }
+        launch { repeatEvery(settings.announceIntervalMillis, ::broadcastAnnounce) }
+        launch { repeatEvery(settings.heartbeatIntervalMillis, ::onHeartbeatTick) }
+    }
+
+    private suspend fun onReceived(received: ReceivedPacket) {
+        val packet = received.packet
+        if (packet.senderId == ownId) return
+        when (packet) {
+            is Packet.Announce -> onAnnounce(packet, received.from)
+            else -> registry.onPacket(packet.senderId, now())
+        }
+        publish()
+    }
+
+    private suspend fun onAnnounce(announce: Packet.Announce, from: PeerAddress) {
+        val isNewPeer = !registry.knows(announce.senderId)
+        registry.onAnnounce(announce, from.host, now())
+        if (isNewPeer) sendAnnounce(PeerAddress(from.host, announce.port))
+    }
+
+    private suspend fun onServiceEvent(event: ServiceEvent) {
+        when (event) {
+            is ServiceEvent.Found -> onServiceFound(event.sighting)
+            is ServiceEvent.Lost -> registry.onServiceLost(event.id)
+        }
+        publish()
+    }
+
+    /** Announcing by unicast lets the peer learn our name and proves reachability both ways. */
+    private suspend fun onServiceFound(sighting: PeerSighting) {
+        if (sighting.id == ownId) return
+        val isNewPeer = !registry.knows(sighting.id)
+        registry.onServiceFound(sighting, now())
+        if (isNewPeer && sighting.protocolVersion == ProtocolSpec.VERSION) sendAnnounce(sighting.address)
+    }
+
+    private suspend fun broadcastAnnounce() {
+        if (!transport.broadcast(ownAnnounce, settings.port)) {
+            logger.warn(TAG, "Broadcast announce failed")
+        }
+    }
+
+    private suspend fun onHeartbeatTick() {
+        val heartbeat = Packet.Heartbeat(ownId)
+        registry.compatibleAddresses().forEach { send(heartbeat, it) }
+        registry.removeExpired(now())
+        publish()
+    }
+
+    private suspend fun sendAnnounce(to: PeerAddress) {
+        send(ownAnnounce, to)
+    }
+
+    private suspend fun send(packet: Packet, to: PeerAddress) {
+        if (!transport.send(packet, to)) logger.debug(TAG, "Failed to send ${packet::class.simpleName} to $to")
+    }
+
+    private fun publish() {
+        directory.publish(registry.peers(now()))
+    }
+
+    private fun now() = clock.nowMillis()
+
+    private suspend fun repeatEvery(intervalMillis: Long, action: suspend () -> Unit) {
+        while (currentCoroutineContext().isActive) {
+            action()
+            delay(intervalMillis)
+        }
+    }
+
+    private companion object {
+        const val TAG = "Discovery"
+    }
+}

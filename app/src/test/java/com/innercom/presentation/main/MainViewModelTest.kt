@@ -1,6 +1,20 @@
 package com.innercom.presentation.main
 
+import com.innercom.core.domain.discovery.ObservePeersUseCase
+import com.innercom.core.domain.discovery.PeerDirectory
+import com.innercom.core.domain.discovery.PeerDiscoveryEngine
+import com.innercom.core.domain.discovery.RunPeerDiscoveryUseCase
 import com.innercom.core.domain.identity.DeviceIdentityRepository
+import com.innercom.core.domain.model.Peer
+import com.innercom.core.domain.model.PeerAddress
+import com.innercom.core.domain.model.PeerCapabilities
+import com.innercom.core.domain.model.PeerStatus
+import com.innercom.core.domain.settings.NetworkSettings
+import com.innercom.core.domain.settings.NetworkSettingsRepository
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.flowOf
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import com.innercom.core.domain.identity.DeviceNameError
 import com.innercom.core.domain.identity.DeviceNameGenerator
 import com.innercom.core.domain.identity.DeviceNameValidator
@@ -29,6 +43,8 @@ import kotlin.random.Random
 class MainViewModelTest {
 
     private val repository = InMemoryIdentityRepository()
+    private val directory = PeerDirectory()
+    private val engine = RecordingEngine()
     private lateinit var viewModel: MainViewModel
 
     @Before
@@ -40,7 +56,60 @@ class MainViewModelTest {
             ObserveDeviceIdentityUseCase(repository),
             RenameDeviceUseCase(repository, DeviceNameValidator()),
             generator,
+            RunPeerDiscoveryUseCase(repository, DefaultSettingsRepository(), engine),
+            ObservePeersUseCase(directory),
         )
+    }
+
+    @Test
+    fun `starts discovery with current identity`() {
+        assertEquals(viewModel.state.value.deviceName, engine.lastIdentity?.name)
+    }
+
+    @Test
+    fun `restarts discovery after rename`() {
+        viewModel.onRenameClick()
+        viewModel.onNameTextChange("Kitchen")
+        viewModel.onRenameConfirm()
+
+        assertEquals("Kitchen", engine.lastIdentity?.name)
+    }
+
+    @Test
+    fun `published peers reach the state and unreachable ones raise the warning`() {
+        directory.publish(listOf(peer(PeerStatus.REACHABLE), peer(PeerStatus.UNREACHABLE)))
+
+        assertEquals(2, viewModel.state.value.peers.size)
+        assertTrue(viewModel.state.value.showIsolationWarning)
+    }
+
+    @Test
+    fun `no warning when all peers are reachable`() {
+        directory.publish(listOf(peer(PeerStatus.REACHABLE)))
+
+        assertFalse(viewModel.state.value.showIsolationWarning)
+    }
+
+    private fun peer(status: PeerStatus) = Peer(
+        id = DeviceId.random(),
+        name = status.name,
+        capabilities = PeerCapabilities.FULL,
+        address = PeerAddress("10.0.0.2", 47820),
+        status = status,
+    )
+
+    private class RecordingEngine : PeerDiscoveryEngine {
+        var lastIdentity: DeviceIdentity? = null
+
+        override suspend fun run(identity: DeviceIdentity, settings: NetworkSettings) {
+            lastIdentity = identity
+            awaitCancellation()
+        }
+    }
+
+    private class DefaultSettingsRepository : NetworkSettingsRepository {
+        override fun observe(): Flow<NetworkSettings> = flowOf(NetworkSettings())
+        override suspend fun update(settings: NetworkSettings) = Unit
     }
 
     @After

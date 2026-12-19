@@ -40,11 +40,15 @@ Values marked *(tunable)* are defaults: each device may change them in its netwo
 
 The display name is taken from `ANNOUNCE`, not from the service instance name.
 
+When a device finds a new peer through mDNS, it sends its own `ANNOUNCE` to that peer by unicast,
+so the peer learns its name and both sides prove unicast reachability.
+
 ### 2.2 Broadcast fallback
 
-When multicast is blocked, each device broadcasts `ANNOUNCE` to `255.255.255.255` (and to the
-subnet broadcast address) on its configured port every **2 s** *(tunable)*. A device that receives an `ANNOUNCE`
-from an unknown peer replies with its own `ANNOUNCE` by unicast.
+Because blocked multicast cannot be detected reliably, every device **always** broadcasts `ANNOUNCE`
+to `255.255.255.255` and to each local subnet broadcast address, on its configured port, every
+**2 s** *(tunable)*. A device that receives an `ANNOUNCE` from an unknown peer replies with its own
+`ANNOUNCE` by unicast.
 
 ## 3. Packet format
 
@@ -82,8 +86,12 @@ Unknown bits must be ignored. A receive-only device (e.g. a TV without a microph
 
 - **Liveness:** every device sends `HEARTBEAT` to each known peer every **2 s** *(tunable)*. Any valid
   packet from a peer refreshes it; a peer is considered gone after **6 s** *(tunable)* without packets.
-- **Reachability / AP isolation:** if a peer is visible via mDNS or broadcast but no unicast packet
-  from it arrives within the timeout, the network is likely isolating clients; the UI must warn the user.
+- **Peer status:** *connecting* (discovered less than one timeout ago, nothing heard yet), *reachable*
+  (packet received within the timeout), *unreachable* (still advertised via mDNS but silent) and
+  *incompatible* (different protocol version). Silent peers no longer advertised via mDNS are removed.
+- **Reachability / AP isolation:** if a peer is visible via mDNS but no unicast packet from it arrives
+  within the timeout, the network is likely isolating clients; the UI must warn the user.
+- Packets from senders that never sent an `ANNOUNCE` are ignored (their name and port are unknown).
 - **Transmission:** a transmission starts with `TALK_START`, carries `AUDIO` frames and ends with `TALK_END`.
   `TALK_START` and `TALK_END` are sent **3 times** *(tunable)* (UDP may lose packets); receivers deduplicate by
   (`senderId`, `talkId`). `talkId` is random per transmission.
