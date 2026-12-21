@@ -27,6 +27,11 @@ sealed interface Packet {
         override val senderId: DeviceId,
     ) : Packet
 
+    /** Sent when a device leaves (switched off), so peers drop it at once instead of waiting for the timeout. */
+    data class Goodbye(
+        override val senderId: DeviceId,
+    ) : Packet
+
     /** [talkId] is an opaque unsigned 32-bit value that groups the packets of one transmission. */
     data class TalkStart(
         override val senderId: DeviceId,

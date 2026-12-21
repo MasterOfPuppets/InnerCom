@@ -9,12 +9,15 @@ import com.innercom.core.domain.transport.ReceivedPacket
 import com.innercom.core.logging.Logger
 import com.innercom.core.protocol.Packet
 import com.innercom.core.protocol.ProtocolSpec
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** One discovery run for a fixed identity and settings. Confined to a single thread. */
 internal class DiscoverySession(
@@ -31,12 +34,18 @@ internal class DiscoverySession(
     private val registry = PeerRegistry(settings.peerTimeoutMillis)
     private val ownId = local.identity.id
 
-    suspend fun run() = coroutineScope {
-        launch { transport.incoming().collect(::onReceived) }
-        launch { serviceDiscovery.advertiseAndBrowse(local).collect(::onServiceEvent) }
-        launch { repeatEvery(settings.announceIntervalMillis, ::broadcastAnnounce) }
-        launch { repeatEvery(settings.heartbeatIntervalMillis, ::onHeartbeatTick) }
-        launch { localAudioState.muted.drop(1).collect(::onMuteChanged) }
+    suspend fun run() {
+        try {
+            coroutineScope {
+                launch { transport.incoming().collect(::onReceived) }
+                launch { serviceDiscovery.advertiseAndBrowse(local).collect(::onServiceEvent) }
+                launch { repeatEvery(settings.announceIntervalMillis, ::broadcastAnnounce) }
+                launch { repeatEvery(settings.heartbeatIntervalMillis, ::onHeartbeatTick) }
+                launch { localAudioState.muted.drop(1).collect(::onMuteChanged) }
+            }
+        } finally {
+            withContext(NonCancellable) { sayGoodbye() }
+        }
     }
 
     private suspend fun onReceived(received: ReceivedPacket) {
@@ -44,6 +53,7 @@ internal class DiscoverySession(
         if (packet.senderId == ownId) return
         when (packet) {
             is Packet.Announce -> onAnnounce(packet, received.from)
+            is Packet.Goodbye -> onGoodbye(packet)
             else -> registry.onPacket(packet.senderId, now())
         }
         publish()
@@ -54,6 +64,25 @@ internal class DiscoverySession(
         logMuteChange(announce, isNewPeer)
         registry.onAnnounce(announce, from.host, now())
         if (isNewPeer) sendAnnounce(PeerAddress(from.host, announce.port))
+    }
+
+    private fun onGoodbye(goodbye: Packet.Goodbye) {
+        if (!registry.knows(goodbye.senderId)) return
+        logger.info(TAG, "Peer ${goodbye.senderId} left")
+        registry.remove(goodbye.senderId)
+    }
+
+    /** Bounded so a stuck send can never delay shutting down; peers fall back to the timeout anyway. */
+    private suspend fun sayGoodbye() {
+        val goodbye = Packet.Goodbye(ownId)
+        val addresses = registry.compatibleAddresses()
+        logger.info(TAG, "Saying goodbye to ${addresses.size} peers")
+        withTimeoutOrNull(GOODBYE_TIMEOUT_MILLIS) {
+            repeat(settings.controlPacketRepetitions) {
+                transport.broadcast(goodbye, settings.port)
+                addresses.forEach { send(goodbye, it) }
+            }
+        }
     }
 
     private fun logMuteChange(announce: Packet.Announce, isNewPeer: Boolean) {
@@ -130,5 +159,6 @@ internal class DiscoverySession(
 
     private companion object {
         const val TAG = "Discovery"
+        const val GOODBYE_TIMEOUT_MILLIS = 500L
     }
 }

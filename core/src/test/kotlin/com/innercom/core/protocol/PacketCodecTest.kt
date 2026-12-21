@@ -28,6 +28,11 @@ class PacketCodecTest {
     }
 
     @Test
+    fun `goodbye round trips`() {
+        assertRoundTrip(Packet.Goodbye(sender))
+    }
+
+    @Test
     fun `talk start round trips for every scope`() {
         TalkScope.entries.forEach { assertRoundTrip(Packet.TalkStart(sender, talkId = -7, scope = it)) }
     }

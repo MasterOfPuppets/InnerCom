@@ -27,17 +27,18 @@ class TalkFeedback(
     }
 
     /** Runs until cancelled, beeping when an incoming talk starts and when it ends. */
-    suspend fun signalIncomingTalks(activeTalk: Flow<IncomingTalk?>) {
+    suspend fun signalIncomingTalks(activeTalk: Flow<IncomingTalk?>, wasInterrupted: () -> Boolean = { false }) {
         var previous: IncomingTalk? = null
         activeTalk.collect { talk ->
             if (previous == null && talk != null) play(FeedbackEvent.INCOMING_TALK_START)
-            if (previous != null && talk == null && !wasCutShort()) play(FeedbackEvent.INCOMING_TALK_END)
+            if (previous != null && talk == null && !wasCutShort(wasInterrupted)) play(FeedbackEvent.INCOMING_TALK_END)
             previous = talk
         }
     }
 
-    /** A talk stopped by muting or by our own transmission did not really end, so it gets no end beep. */
-    private fun wasCutShort() = localAudioState.muted.value || localAudioState.transmitting.value
+    /** A talk stopped by muting, our own transmission or a skip did not really end, so it gets no end beep. */
+    private fun wasCutShort(wasInterrupted: () -> Boolean) =
+        wasInterrupted() || localAudioState.muted.value || localAudioState.transmitting.value
 
     private suspend fun play(event: FeedbackEvent) {
         playIfAudible(event, settingsRepository.observe().first())

@@ -51,6 +51,10 @@ class PeerRegistry(
         entries[id] = existing.copy(lastPacketMillis = nowMillis)
     }
 
+    fun remove(id: DeviceId) {
+        entries.remove(id)
+    }
+
     fun removeExpired(nowMillis: Long) {
         entries.values.removeAll { isExpired(it, nowMillis) }
     }

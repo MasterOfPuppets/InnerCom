@@ -27,6 +27,11 @@ import com.innercom.core.domain.settings.FeedbackSettings
 import com.innercom.core.domain.settings.FeedbackSettingsRepository
 import com.innercom.core.domain.audio.TransmitAudioUseCase
 import com.innercom.core.domain.discovery.ObservePeersUseCase
+import com.innercom.core.domain.discovery.PeerDiscoveryEngine
+import com.innercom.core.domain.discovery.RunPeerDiscoveryUseCase
+import com.innercom.core.domain.permission.LocalNetworkAccess
+import com.innercom.core.domain.session.IntercomRuntime
+import com.innercom.core.domain.session.TalkController
 import com.innercom.core.domain.discovery.PeerDirectory
 import com.innercom.core.domain.identity.DeviceIdentityRepository
 import com.innercom.core.domain.model.DeviceId
@@ -44,12 +49,14 @@ import com.innercom.core.domain.transport.ReceivedPacket
 import com.innercom.core.protocol.Packet
 import com.innercom.core.protocol.TalkScope
 import com.innercom.data.RecordingLogger
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -84,6 +91,7 @@ class TalkViewModelTest {
     private val localAudioState = LocalAudioState()
     private val outputRepository = InMemoryAudioOutputRepository()
     private val router = RecordingRouter()
+    private var permissionGrants = 0
     private val alice = peer(2, "Alice")
     private val bob = peer(3, "Bob")
 
@@ -212,6 +220,13 @@ class TalkViewModelTest {
     }
 
     @Test
+    fun `granted microphone permission is forwarded so the service can start`() {
+        createViewModel(capture = endlessCapture()).onMicrophonePermissionGranted()
+
+        assertEquals(1, permissionGrants)
+    }
+
+    @Test
     fun `microphone failure is reported and stops transmitting`() {
         directory.publish(listOf(alice))
         val viewModel = createViewModel(capture = failingCapture())
@@ -240,19 +255,31 @@ class TalkViewModelTest {
         val receiver = AudioReceiver(transport, NoopCodecFactory(), NoopPlayback(), { 0L }, RecordingLogger(), dispatcher)
         val transmitter = AudioTransmitter(transport, NoopCodecFactory(), capture, directory, RecordingLogger(), dispatcher)
         val feedback = TalkFeedback(DefaultFeedbackSettingsRepository(), localAudioState, SilentFeedbackOutput())
-        return TalkViewModel(
+        val scope = CoroutineScope(dispatcher)
+        val controller = TalkController(
+            scope,
             TransmitAudioUseCase(identity, DefaultNetworkSettingsRepository(), audioSettings, transmitter, localAudioState, feedback),
+            ObservePeersUseCase(directory),
+            ObserveActiveTalkUseCase(receiver),
+            TalkTargetSelector(),
+            RecordingLogger(),
+        )
+        IntercomRuntime(
+            scope,
+            RunPeerDiscoveryUseCase(identity, DefaultNetworkSettingsRepository(), GrantedLocalNetwork, IdleDiscoveryEngine),
             RunAudioReceiverUseCase(identity, audioSettings, localAudioState, receiver),
             RunIncomingTalkCuesUseCase(receiver, feedback),
-            ObserveActiveTalkUseCase(receiver),
-            ObservePeersUseCase(directory),
+            ApplyAudioOutputUseCase(outputRepository, router),
+            controller,
+            RecordingLogger(),
+        ).start()
+        return TalkViewModel(
+            controller,
             ObserveMutedUseCase(localAudioState),
             SetMutedUseCase(localAudioState),
-            TalkTargetSelector(),
             ObserveAudioOutputUseCase(outputRepository),
             SelectAudioOutputUseCase(outputRepository),
-            ApplyAudioOutputUseCase(outputRepository, router),
-            RecordingLogger(),
+            { permissionGrants++ },
         )
     }
 
@@ -346,5 +373,14 @@ class TalkViewModelTest {
         override fun setPreferredOutput(output: AudioOutput) {
             applied += output
         }
+    }
+
+    private object GrantedLocalNetwork : LocalNetworkAccess {
+        override val isGranted: StateFlow<Boolean> = MutableStateFlow(true)
+        override fun refresh() = Unit
+    }
+
+    private object IdleDiscoveryEngine : PeerDiscoveryEngine {
+        override suspend fun run(identity: DeviceIdentity, settings: NetworkSettings) = awaitCancellation()
     }
 }

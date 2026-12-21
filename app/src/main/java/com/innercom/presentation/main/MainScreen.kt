@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -16,6 +17,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -44,6 +47,7 @@ fun MainScreen(viewModel: MainViewModel = koinViewModel(), talkViewModel: TalkVi
             onConfirm = viewModel::onRenameConfirm,
             onDismiss = viewModel::onRenameDismiss,
         ),
+        onSwitchChange = viewModel::onSwitchChange,
         selection = PeerSelection(talkState.target?.id, talkViewModel::onPeerClick),
         talkPanel = { TalkPanel(viewModel = talkViewModel) },
         permissionCard = { LocalNetworkPermissionCard(onResult = viewModel::onLocalNetworkPermissionChanged) },
@@ -54,6 +58,7 @@ fun MainScreen(viewModel: MainViewModel = koinViewModel(), talkViewModel: TalkVi
 private fun MainContent(
     state: MainUiState,
     actions: NameActions,
+    onSwitchChange: (Boolean) -> Unit = {},
     selection: PeerSelection = PeerSelection(null) {},
     talkPanel: @Composable () -> Unit = {},
     permissionCard: @Composable () -> Unit = {},
@@ -66,11 +71,12 @@ private fun MainContent(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.headlineMedium,
-            )
+            Header(isOn = state.isOn, onSwitchChange = onSwitchChange)
             state.deviceName?.let { DeviceNameCard(it, actions.onRenameClick) }
+            if (!state.isOn) {
+                OffNotice(Modifier.weight(1f))
+                return@Column
+            }
             if (state.needsLocalNetworkPermission) permissionCard()
             if (state.showIsolationWarning) IsolationWarning()
             PeerList(
@@ -83,6 +89,31 @@ private fun MainContent(
         }
     }
     state.nameEditor?.let { RenameDeviceDialog(it, actions) }
+}
+
+@Composable
+private fun Header(isOn: Boolean, onSwitchChange: (Boolean) -> Unit) {
+    val switchLabel = stringResource(R.string.intercom_switch)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = stringResource(R.string.app_name),
+            style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(
+            checked = isOn,
+            onCheckedChange = onSwitchChange,
+            modifier = Modifier.semantics { contentDescription = switchLabel },
+        )
+    }
+}
+
+@Composable
+private fun OffNotice(modifier: Modifier = Modifier) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.intercom_off_title), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.intercom_off_message), style = MaterialTheme.typography.bodyMedium)
+    }
 }
 
 @Composable

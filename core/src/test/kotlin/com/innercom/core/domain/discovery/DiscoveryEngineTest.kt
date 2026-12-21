@@ -134,6 +134,29 @@ class DiscoveryEngineTest {
         assertTrue(transport.closed)
     }
 
+    @Test
+    fun `goodbye removes the peer at once`() = runEngineTest {
+        receive(Packet.Announce(peerId, "Groovy Lamarr", PeerCapabilities.FULL, 47820), peerAddress)
+
+        receive(Packet.Goodbye(peerId), peerAddress)
+
+        assertTrue(directory.peers.value.isEmpty())
+    }
+
+    @Test
+    fun `stopping says goodbye by broadcast and to known peers`() = runTest {
+        val engine = createEngine(this, StandardTestDispatcher(testScheduler))
+        val job = launch { engine.run(identity, settings) }
+        runCurrent()
+        receive(Packet.Announce(peerId, "Groovy Lamarr", PeerCapabilities.FULL, 47820), peerAddress)
+
+        job.cancel()
+        runCurrent()
+
+        assertTrue(transport.broadcasts.any { it is Packet.Goodbye })
+        assertTrue(transport.sentTo(peerAddress).any { it is Packet.Goodbye })
+    }
+
     private fun sighting() = PeerSighting(peerId, "mdns", PeerCapabilities.FULL, peerAddress, 1)
 
     private fun runEngineTest(block: suspend TestScope.() -> Unit) = runTest {

@@ -60,7 +60,13 @@ class RunIncomingTalkCuesUseCase(
     private val receiver: AudioReceiver,
     private val feedback: TalkFeedback,
 ) {
-    suspend operator fun invoke() = feedback.signalIncomingTalks(receiver.activeTalk)
+    suspend operator fun invoke() = feedback.signalIncomingTalks(receiver.activeTalk) { receiver.lastTalkWasInterrupted }
+}
+
+class SkipIncomingTalkUseCase(
+    private val receiver: AudioReceiver,
+) {
+    operator fun invoke() = receiver.skipCurrentTalk()
 }
 
 class ObserveActiveTalkUseCase(

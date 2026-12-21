@@ -5,7 +5,8 @@ internal enum class PacketType(val code: Int) {
     HEARTBEAT(2),
     TALK_START(3),
     AUDIO(4),
-    TALK_END(5);
+    TALK_END(5),
+    GOODBYE(6);
 
     companion object {
         fun fromCode(code: Int): PacketType? = entries.firstOrNull { it.code == code }
@@ -16,6 +17,7 @@ internal enum class PacketType(val code: Int) {
             is Packet.TalkStart -> TALK_START
             is Packet.Audio -> AUDIO
             is Packet.TalkEnd -> TALK_END
+            is Packet.Goodbye -> GOODBYE
         }
     }
 }

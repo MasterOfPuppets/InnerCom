@@ -12,6 +12,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** One transmission being received. */
 private class IncomingStream(
@@ -35,14 +36,22 @@ private class IncomingStream(
     fun matches(senderId: DeviceId, talkId: Int) = this.senderId == senderId && this.talkId == talkId
 }
 
-/** Last talk that ended, kept across receiver restarts (mute, own transmission). Confined to the playout thread. */
+/**
+ * Last talk that ended, kept across receiver restarts (mute, own transmission). Written on the playout thread;
+ * [lastWasInterrupted] is also read by the cue collector.
+ */
 internal class TalkHistory {
     private var lastFinished: Pair<DeviceId, Int>? = null
 
+    @Volatile
+    var lastWasInterrupted = false
+        private set
+
     fun isFinished(senderId: DeviceId, talkId: Int) = lastFinished == senderId to talkId
 
-    fun markFinished(senderId: DeviceId, talkId: Int) {
+    fun markFinished(senderId: DeviceId, talkId: Int, interrupted: Boolean) {
         lastFinished = senderId to talkId
+        lastWasInterrupted = interrupted
     }
 }
 
@@ -56,6 +65,7 @@ internal class PlayoutLoop(
     private val logger: Logger,
     private val activeTalk: MutableStateFlow<IncomingTalk?>,
     private val history: TalkHistory,
+    private val skipRequested: AtomicBoolean,
 ) {
 
     private var current: IncomingStream? = null
@@ -72,6 +82,7 @@ internal class PlayoutLoop(
         val stream = current ?: return accept(inbox.receive())
         drainInbox()
         when {
+            skipRequested.getAndSet(false) -> interrupt(stream)
             shouldFinish(stream) -> finish(stream, finishReason(stream))
             !stream.playing -> primeOrWait(stream)
             else -> playNextFrame(stream)
@@ -111,6 +122,7 @@ internal class PlayoutLoop(
         if (current != null || history.isFinished(senderId, talkId)) return null
         return IncomingStream(senderId, talkId, codecFactory.createDecoder(), now(), scope, newJitterBuffer()).also {
             current = it
+            skipRequested.set(false)
             activeTalk.value = IncomingTalk(senderId, scope)
             logger.info(TAG, "Receiving talk $talkId from $senderId")
         }
@@ -171,21 +183,21 @@ internal class PlayoutLoop(
 
     private fun finishReason(stream: IncomingStream) = if (stream.ended) "ended" else "timed out"
 
-    /** A talk cut short (mute, own transmission) is remembered as finished so it is not rejoined midway. */
+    /** A talk cut short (mute, own transmission, skip) is remembered as finished so it is not rejoined midway. */
     private fun interrupt(stream: IncomingStream) {
         if (stream.playing) playback.abort()
-        release(stream, reason = "interrupted")
+        release(stream, reason = "interrupted", interrupted = true)
     }
 
     private fun finish(stream: IncomingStream, reason: String) {
         if (stream.playing) playback.stop()
-        release(stream, reason)
+        release(stream, reason, interrupted = false)
     }
 
-    private fun release(stream: IncomingStream, reason: String) {
+    private fun release(stream: IncomingStream, reason: String, interrupted: Boolean) {
         stream.decoder.close()
         current = null
-        history.markFinished(stream.senderId, stream.talkId)
+        history.markFinished(stream.senderId, stream.talkId, interrupted)
         activeTalk.value = null
         logger.info(
             TAG,

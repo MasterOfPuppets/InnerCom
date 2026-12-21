@@ -42,4 +42,15 @@
     <string name="talk_target_choose">Tap a device to choose who to talk to</string>
     <string name="talk_target_nobody">No one to talk to yet</string>
     <string name="talk_slide_up_hint">Slide up while holding to talk to everyone</string>
+
+    <string name="notification_channel_name">Intercom</string>
+    <string name="notification_action_silence">Silence</string>
+    <string name="notification_action_open">Open</string>
+    <string name="notification_talking_to">Talking to %1$s…</string>
+    <string name="notification_talking_to_everyone">Talking to everyone…</string>
+    <string name="notification_muted">Muted</string>
+    <string name="notification_choose_target">Open the app to choose who to talk to</string>
+    <string name="intercom_switch">Intercom on</string>
+    <string name="intercom_off_title">Intercom is off</string>
+    <string name="intercom_off_message">Nobody can see or talk to this device. Turn it on to join the network again.</string>
 </resources>

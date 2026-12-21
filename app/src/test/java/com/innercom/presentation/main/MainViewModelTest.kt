@@ -10,6 +10,7 @@ import com.innercom.core.domain.model.PeerAddress
 import com.innercom.core.domain.model.PeerCapabilities
 import com.innercom.core.domain.model.PeerStatus
 import com.innercom.core.domain.permission.LocalNetworkAccess
+import com.innercom.service.IntercomSwitch
 import kotlinx.coroutines.flow.StateFlow
 import com.innercom.core.domain.settings.NetworkSettings
 import com.innercom.core.domain.settings.NetworkSettingsRepository
@@ -25,13 +26,17 @@ import com.innercom.core.domain.identity.ObserveDeviceIdentityUseCase
 import com.innercom.core.domain.identity.RenameDeviceUseCase
 import com.innercom.core.domain.model.DeviceId
 import com.innercom.core.domain.model.DeviceIdentity
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -47,6 +52,7 @@ class MainViewModelTest {
     private val repository = InMemoryIdentityRepository()
     private val directory = PeerDirectory()
     private val engine = RecordingEngine()
+    private val intercomSwitch = FakeIntercomSwitch()
     private lateinit var viewModel: MainViewModel
 
     @Before
@@ -72,20 +78,31 @@ class MainViewModelTest {
     }
 
     @Test
+    fun `switch reflects and forwards the on state`() {
+        viewModel.onSwitchChange(false)
+
+        assertFalse(viewModel.state.value.isOn)
+        assertFalse(intercomSwitch.isOn.value)
+    }
+
+    @Test
     fun `no permission card when access is granted`() {
         assertFalse(viewModel.state.value.needsLocalNetworkPermission)
     }
 
+    /** Discovery now runs in the intercom runtime; it is started alongside to check the screen drives it. */
     private fun createViewModel(access: LocalNetworkAccess, discoveryEngine: PeerDiscoveryEngine): MainViewModel {
         val generator = DeviceNameGenerator(Random(3))
+        val discovery = RunPeerDiscoveryUseCase(repository, DefaultSettingsRepository(), access, discoveryEngine)
+        CoroutineScope(Dispatchers.Main).launch { discovery() }
         return MainViewModel(
             InitializeDeviceIdentityUseCase(repository, generator),
             ObserveDeviceIdentityUseCase(repository),
             RenameDeviceUseCase(repository, DeviceNameValidator()),
             generator,
-            RunPeerDiscoveryUseCase(repository, DefaultSettingsRepository(), access, discoveryEngine),
             ObservePeersUseCase(directory),
             access,
+            intercomSwitch,
         )
     }
 
@@ -210,6 +227,13 @@ class MainViewModelTest {
 
         override suspend fun rename(name: String) {
             current.value = current.value?.copy(name = name)
+        }
+    }
+
+    private class FakeIntercomSwitch : IntercomSwitch {
+        override val isOn = MutableStateFlow(true)
+        override fun setOn(on: Boolean) {
+            isOn.value = on
         }
     }
 }

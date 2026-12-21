@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Plays incoming transmissions, one speaker at a time (half-duplex, like a walkie-talkie). */
 class AudioReceiver(
@@ -30,6 +31,16 @@ class AudioReceiver(
     val activeTalk: StateFlow<IncomingTalk?> = mutableActiveTalk.asStateFlow()
 
     private val history = TalkHistory()
+    private val skipRequested = AtomicBoolean(false)
+
+    /** Whether the last talk was cut short rather than ended by its speaker; such a talk gets no end cue. */
+    val lastTalkWasInterrupted: Boolean
+        get() = history.lastWasInterrupted
+
+    /** Stops playing the talk being received, without muting: the next talk plays normally. */
+    fun skipCurrentTalk() {
+        if (activeTalk.value != null) skipRequested.set(true)
+    }
 
     /** Runs until cancelled. Packets are collected outside the audio thread so playout never blocks reception. */
     suspend fun run(ownId: DeviceId, settings: AudioSettings) = coroutineScope {
@@ -49,7 +60,7 @@ class AudioReceiver(
 
     private suspend fun receive(inbox: Channel<Packet>, settings: AudioSettings) {
         withContext(dispatcher) {
-            PlayoutLoop(inbox, settings, codecFactory, playback, clock, logger, mutableActiveTalk, history).run()
+            PlayoutLoop(inbox, settings, codecFactory, playback, clock, logger, mutableActiveTalk, history, skipRequested).run()
         }
     }
 

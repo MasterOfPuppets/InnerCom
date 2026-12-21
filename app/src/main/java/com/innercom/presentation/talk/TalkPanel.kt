@@ -43,7 +43,7 @@ fun TalkPanel(modifier: Modifier = Modifier, viewModel: TalkViewModel = koinView
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (!granted) viewModel.onMicrophonePermissionDenied()
+        if (granted) viewModel.onMicrophonePermissionGranted() else viewModel.onMicrophonePermissionDenied()
     }
     val requestMicrophoneIfMissing = {
         val missing = !hasMicrophonePermission(context)

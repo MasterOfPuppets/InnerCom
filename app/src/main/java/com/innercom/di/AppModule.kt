@@ -9,6 +9,14 @@ import com.innercom.core.domain.audio.ApplyAudioOutputUseCase
 import com.innercom.core.domain.audio.AudioOutputRepository
 import com.innercom.core.domain.audio.AudioOutputRouter
 import com.innercom.core.domain.audio.LocalAudioState
+import com.innercom.core.domain.session.IntercomRuntime
+import com.innercom.core.domain.session.TalkController
+import com.innercom.service.IntercomLifecycle
+import com.innercom.service.IntercomSwitch
+import com.innercom.service.MicrophonePermissionListener
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import com.innercom.core.domain.audio.ObserveAudioOutputUseCase
 import com.innercom.core.domain.audio.SelectAudioOutputUseCase
 import com.innercom.data.audio.AndroidAudioRouter
@@ -22,6 +30,7 @@ import com.innercom.core.domain.settings.FeedbackSettingsRepository
 import com.innercom.data.feedback.AndroidFeedbackOutput
 import com.innercom.data.settings.DataStoreFeedbackSettingsRepository
 import com.innercom.core.domain.audio.SetMutedUseCase
+import com.innercom.core.domain.audio.SkipIncomingTalkUseCase
 import com.innercom.core.domain.audio.TalkTargetSelector
 import com.innercom.core.domain.audio.RunAudioReceiverUseCase
 import com.innercom.core.domain.audio.TransmitAudioUseCase
@@ -68,6 +77,11 @@ import org.koin.dsl.module
 
 val dataModule = module {
     single<Logger> { AndroidLogger() }
+    /** App-wide scope for the intercom runtime; outlives screens so the service can keep it running. */
+    single { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
+    single { IntercomLifecycle(androidContext(), get(), get()) }
+    single<MicrophonePermissionListener> { get<IntercomLifecycle>() }
+    single<IntercomSwitch> { get<IntercomLifecycle>() }
     single { androidContext().settingsDataStore }
     single<DeviceIdentityRepository> { DataStoreDeviceIdentityRepository(get(), get()) }
     single<NetworkSettingsRepository> { DataStoreNetworkSettingsRepository(get(), get()) }
@@ -94,6 +108,8 @@ val domainModule = module {
     singleOf(::LocalAudioState)
     singleOf(::TalkTargetSelector)
     singleOf(::TalkFeedback)
+    single { TalkController(get(), get(), get(), get(), get(), get()) }
+    single { IntercomRuntime(get(), get(), get(), get(), get(), get(), get()) }
     single<PeerDiscoveryEngine> { DiscoveryEngine(get(), get(), get(), get(), get(), get()) }
     factory { DeviceNameGenerator() }
     factoryOf(::DeviceNameValidator)
@@ -112,6 +128,7 @@ val domainModule = module {
     factoryOf(::SelectAudioOutputUseCase)
     factoryOf(::ApplyAudioOutputUseCase)
     factoryOf(::SetMutedUseCase)
+    factoryOf(::SkipIncomingTalkUseCase)
     factoryOf(::ObserveMutedUseCase)
 }
 

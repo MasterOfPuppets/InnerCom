@@ -3,13 +3,13 @@ package com.innercom.presentation.main
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.innercom.core.domain.discovery.ObservePeersUseCase
-import com.innercom.core.domain.discovery.RunPeerDiscoveryUseCase
 import com.innercom.core.domain.identity.DeviceNameGenerator
 import com.innercom.core.domain.identity.InitializeDeviceIdentityUseCase
 import com.innercom.core.domain.identity.ObserveDeviceIdentityUseCase
 import com.innercom.core.domain.identity.RenameDeviceUseCase
 import com.innercom.core.domain.identity.RenameResult
 import com.innercom.core.domain.permission.LocalNetworkAccess
+import com.innercom.service.IntercomSwitch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,9 +21,9 @@ class MainViewModel(
     private val observeDeviceIdentity: ObserveDeviceIdentityUseCase,
     private val renameDevice: RenameDeviceUseCase,
     private val nameGenerator: DeviceNameGenerator,
-    private val runPeerDiscovery: RunPeerDiscoveryUseCase,
     private val observePeers: ObservePeersUseCase,
     private val localNetworkAccess: LocalNetworkAccess,
+    private val intercomSwitch: IntercomSwitch,
 ) : ViewModel() {
 
     private val mutableState = MutableStateFlow(MainUiState())
@@ -32,9 +32,13 @@ class MainViewModel(
     init {
         viewModelScope.launch { initializeDeviceIdentity() }
         viewModelScope.launch { collectIdentity() }
-        viewModelScope.launch { runPeerDiscovery() }
         viewModelScope.launch { collectPeers() }
         viewModelScope.launch { collectLocalNetworkAccess() }
+        viewModelScope.launch { intercomSwitch.isOn.collect { on -> mutableState.update { it.copy(isOn = on) } } }
+    }
+
+    fun onSwitchChange(on: Boolean) {
+        intercomSwitch.setOn(on)
     }
 
     /** Called after the permission dialog and whenever the screen resumes (the user may have used settings). */

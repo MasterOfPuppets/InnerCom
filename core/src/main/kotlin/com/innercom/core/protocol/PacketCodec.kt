@@ -39,7 +39,7 @@ object PacketCodec {
     private fun writePayload(writer: ByteWriter, packet: Packet) {
         when (packet) {
             is Packet.Announce -> writeAnnounce(writer, packet)
-            is Packet.Heartbeat -> Unit
+            is Packet.Heartbeat, is Packet.Goodbye -> Unit
             is Packet.TalkStart -> writeTalkStart(writer, packet)
             is Packet.Audio -> writeAudio(writer, packet)
             is Packet.TalkEnd -> writer.writeInt(packet.talkId)
@@ -84,6 +84,7 @@ object PacketCodec {
         when (type) {
             PacketType.ANNOUNCE -> decodeAnnounce(reader, senderId)
             PacketType.HEARTBEAT -> success(Packet.Heartbeat(senderId))
+            PacketType.GOODBYE -> success(Packet.Goodbye(senderId))
             PacketType.TALK_START -> decodeTalkStart(reader, senderId)
             PacketType.AUDIO -> decodeAudio(reader, senderId)
             PacketType.TALK_END -> success(Packet.TalkEnd(senderId, reader.readInt()))

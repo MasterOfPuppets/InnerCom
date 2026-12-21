@@ -14,7 +14,7 @@ Values marked *(tunable)* are defaults: each device may change them in its netwo
 | Announce interval            | 2 s      | Broadcast fallback only                                     |
 | Heartbeat interval           | 2 s      |                                                             |
 | Peer timeout                 | 6 s      | Should be at least 3× the heartbeat interval of the peers   |
-| Control packet repetitions   | 3        | Copies of `TALK_START` / `TALK_END`                         |
+| Control packet repetitions   | 3        | Copies of `TALK_START` / `TALK_END` / `GOODBYE` and mute changes |
 
 ## 1. Transport
 
@@ -72,6 +72,7 @@ to `255.255.255.255` and to each local subnet broadcast address, on its configur
 | 3    | `TALK_START` | talkId `u32`, scope `u8` (`0` = General, `1` = Direct)           |
 | 4    | `AUDIO`      | talkId `u32`, frameIndex `u32`, frameLength `u16` (1–1275), Opus frame |
 | 5    | `TALK_END`   | talkId `u32`                                                     |
+| 6    | `GOODBYE`    | none                                                             |
 
 ### 3.3 Capabilities bitmask
 
@@ -90,6 +91,9 @@ never put in the mDNS `caps` TXT key (which only changes when the service is re-
 
 - **Liveness:** every device sends `HEARTBEAT` to each known peer every **2 s** *(tunable)*. Any valid
   packet from a peer refreshes it; a peer is considered gone after **6 s** *(tunable)* without packets.
+- **Leaving:** a device that stops (e.g. switched off by the user) sends `GOODBYE` **3 times** *(tunable)*
+  by broadcast and to each known peer; receivers drop the sender at once. It is best effort: devices that
+  vanish without it still expire through the timeout. Older receivers drop it as an unknown type.
 - **Peer status:** *connecting* (discovered less than one timeout ago, nothing heard yet), *reachable*
   (packet received within the timeout), *unreachable* (still advertised via mDNS but silent) and
   *incompatible* (different protocol version). Silent peers no longer advertised via mDNS are removed.

@@ -128,6 +128,24 @@ class AudioReceiverTest {
     }
 
     @Test
+    fun `skipped talk is aborted, marked interrupted and not rejoined, the next one plays`() = runReceiverTest {
+        receive(Packet.TalkStart(alice, 7, TalkScope.GENERAL))
+        (0..5).forEach { receive(Packet.Audio(alice, 7, it, byteArrayOf(10))) }
+        advanceTimeBy(200)
+
+        receiver.skipCurrentTalk()
+        receive(Packet.Audio(alice, 7, 6, byteArrayOf(10)))
+        advanceTimeBy(40)
+
+        assertEquals(1, playback.aborts)
+        assertNull(receiver.activeTalk.value)
+        assertTrue(receiver.lastTalkWasInterrupted)
+
+        receive(Packet.TalkStart(alice, 8, TalkScope.GENERAL))
+        assertEquals(alice, receiver.activeTalk.value?.speakerId)
+    }
+
+    @Test
     fun `own packets are ignored`() = runReceiverTest {
         receive(Packet.TalkStart(ownId, 7, TalkScope.GENERAL))
 
