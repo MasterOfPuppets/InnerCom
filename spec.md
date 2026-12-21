@@ -31,6 +31,17 @@ Atua como um engenheiro de software sénior especialista em aplicações mobile 
    - Alternador rápido entre **altifalante** e **auricular**.
    - Fluxo de *onboarding* simples que explica claramente cada permissão antes de a pedir (microfone, rede local no iOS, notificações, otimização de bateria no Android).
 
+### Decisões tomadas no MVP (Android)
+- **Plataformas:** só Android nesta fase; iOS e outras plataformas ficam para depois, sem decisões que as bloqueiem.
+- **Destino da conversa:** com um só par, é o destino implícito; com vários, toca-se num para o escolher (novo toque limpa); quem nos fala diretamente passa a ser o selecionado. "Para todos" nunca é a opção por omissão: prime-se o PTT e desliza-se para cima.
+- **Half-duplex:** enquanto alguém fala, o PTT fica bloqueado.
+- **Silêncio (mute) global:** cala toda a app e é anunciado aos outros, que deixam de enviar áudio e mostram "Muted". Durante chamadas telefónicas/VoIP o dispositivo comporta-se como em silêncio.
+- **Nome do dispositivo:** nomes aleatórios divertidos (estilo Docker), editáveis; opção para gerar um novo em cada arranque. A identidade interna (UUID) mantém-se.
+- **Notificação:** mostra o estado; ações "Silence" (corta só a conversa em curso) e "Open". O PTT faz-se na app.
+- **Ligar/desligar:** switch on/off na app; ao desligar, os outros são avisados de imediato.
+- **Definições:** volume e estilo dos bips (com pré-visualização), vibração e nome aleatório por arranque. Os valores de rede (porta UDP, heartbeat, etc.) são persistidos e ajustáveis, mas ainda sem ecrã.
+- **Cópias de segurança:** desativadas, para que a identidade nunca seja duplicada noutro telemóvel.
+
 ## 3. Caveats e Armadilhas Obrigatórias a Tratar
 - **Gestão de Foco de Áudio:** Lidar corretamente com `AudioFocus` (Android) e `AVAudioSession` (iOS) para pausar/atenuar música e ceder prioridade a chamadas telefónicas normais.
 - **AP Isolation / Falhas de Rede:** Detetar quando não é possível comunicar entre pares e apresentar uma mensagem de erro clara ao utilizador (em vez de falhar silenciosamente).
@@ -46,6 +57,7 @@ Mantém o código modular para facilitar estas adições futuras:
 - Replay da última mensagem recebida (cache local).
 - Mapeamento de botões físicos (volume / auriculares Bluetooth).
 - Ligação sem router (Wi-Fi Direct / Hotspot) e versão Desktop.
+- Secção "Avançado" nas definições para os valores de rede (porta UDP, heartbeat, timeouts).
 - **Alerta silencioso em *mute*:** quando alguém fala para um dispositivo em *mute*, mostrar um sinal visual sem som (ex.: ecrã a piscar) para o utilizador saber que o estão a chamar.
   - Hoje quem envia não manda nada a pares em *mute*; exigirá enviar-lhes pelo menos o `TALK_START` (ou um pacote próprio de chamada) e documentá-lo em `docs/protocol.md`.
 - **"Chamar" um dispositivo com a app fechada (apenas se for viável):** notificação push que acorda a app no destinatário.

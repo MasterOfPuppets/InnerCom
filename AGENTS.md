@@ -33,12 +33,12 @@
 - **Apenas Android nesta fase**, mas sem comprometer outras plataformas no futuro (PC, browser/iOS via ponte, iOS nativo, Android TV).
 
 ### Princípios multiplataforma
-- O **protocolo de rede** é o contrato entre plataformas: documentado em `docs/protocol.md`, binário, versionado, sem nada específico de Android/Kotlin. Qualquer alteração ao formato exige atualizar o documento e a versão.
+- O **protocolo de rede** é o contrato entre plataformas: documentado em `docs/protocol.md`, binário, versionado, sem nada específico de Android/Kotlin. Qualquer alteração ao formato exige atualizar o documento; até a app ser publicada não há compatibilidade entre versões a manter, por isso a versão só sobe depois do lançamento.
 - Áudio fixo: **Opus 48 kHz mono, frames de 20 ms**.
 - Identidade por **UUID estável** por dispositivo, nunca por IP.
 - Cada par anuncia **capacidades** (transmitir, ouvir, versão do protocolo); dispositivos "só ouvir" (ex.: TV sem microfone) são válidos.
 - Cabeçalho com campo de flags reservado para encriptação e canais com PIN.
-- Browsers não suportam UDP nem mDNS: integração futura via ponte WebSocket/WebRTC num dispositivo da rede (atrás da interface `AudioTransport`).
+- Browsers não suportam UDP nem mDNS: integração futura via ponte WebSocket/WebRTC num dispositivo da rede (atrás da interface `PacketTransport`).
 
 ### Stack
 - **Linguagem:** Kotlin (sem Java novo).
@@ -54,10 +54,11 @@
 - **Transporte:** UDP (`DatagramSocket`) para áudio; sem bibliotecas de rede de terceiros.
 - **Áudio:** `AudioRecord` / `AudioTrack` (modo baixa latência), `AudioFocusRequest`, `AcousticEchoCanceler`/`NoiseSuppressor` quando disponíveis.
 - **Codec:** libopus oficial compilado a partir do código-fonte via **NDK + CMake**, com camada JNI fina e própria (sem wrappers de terceiros).
-- **Background:** Foreground Service com `foregroundServiceType="microphone"` (apenas este tipo) e notificação persistente com ação de PTT.
-  - Permissões: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MICROPHONE`, `RECORD_AUDIO`, `POST_NOTIFICATIONS`.
+- **Background:** Foreground Service com `foregroundServiceType="microphone"` (apenas este tipo) e notificação persistente (estado atual, ação "Silence" que corta só a conversa recebida e ação "Open"; sem PTT nem saída na notificação).
+  - Permissões: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MICROPHONE`, `RECORD_AUDIO`, `POST_NOTIFICATIONS`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` (pedido direto de exceção à otimização de bateria, no onboarding).
   - O serviço só pode ser iniciado com a app em primeiro plano (restrição do Android 14+ para o tipo `microphone`); depois mantém-se ativo com o ecrã bloqueado.
   - O tipo apenas autoriza o acesso: o microfone só abre durante o PTT.
+  - O switch on/off no topo da app para o serviço e tira o dispositivo da rede (anuncia GOODBYE); não é persistido, a app abre sempre ligada.
 - **Zero dependências de runtime externas:** sem analytics, crash reporting remoto ou SDKs de terceiros com acesso à rede.
 
 ### Arquitetura
@@ -69,7 +70,7 @@
 
 ### Convenções
 - Package base: `com.innercom`.
-- Organização por feature dentro de cada camada (ex.: `discovery`, `audio`, `ptt`, `channel`, `settings`, `onboarding`).
+- Organização por feature dentro de cada camada (ex.: `discovery`, `audio`, `session`, `feedback`, `identity`, `settings`, `onboarding`, `talk`).
 - **Todas** as strings visíveis ao utilizador (UI, notificações, mensagens de erro, onboarding) vivem em `res/values/strings.xml` e são localizáveis; nunca texto hardcoded no código.
 - Exceção: o nome da app (`app_name` = "InnerCom") é marca e fica `translatable="false"`.
 - Idioma inicial: **apenas inglês**. Outras línguas entram mais tarde como `res/values-<locale>/strings.xml`, sem alterar código.
