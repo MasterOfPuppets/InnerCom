@@ -10,7 +10,13 @@ data class MainUiState(
     val peers: List<Peer> = emptyList(),
     val needsLocalNetworkPermission: Boolean = false,
     val isOn: Boolean = true,
+    val isOnLocalNetwork: Boolean = true,
+    val showBatteryWarning: Boolean = false,
 ) {
+    /** With peers listed the network clearly works, e.g. when this phone is itself the hotspot. */
+    val showNoNetworkWarning: Boolean
+        get() = !isOnLocalNetwork && peers.isEmpty()
+
     val showIsolationWarning: Boolean
         get() = peers.any { it.status == PeerStatus.UNREACHABLE }
 }

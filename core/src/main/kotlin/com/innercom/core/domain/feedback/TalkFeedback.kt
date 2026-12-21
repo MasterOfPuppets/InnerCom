@@ -26,6 +26,12 @@ class TalkFeedback(
         playIfAudible(FeedbackEvent.OWN_TALK_END, settings)
     }
 
+    /** Lets the user hear a volume or style change; plays even when muted, since it was asked for explicitly. */
+    suspend fun preview(settings: FeedbackSettings) {
+        if (settings.toneVolumePercent == 0) return
+        output.playTone(ToneSynthesizer.synthesize(settings.toneStyle, FeedbackEvent.INCOMING_TALK_START), settings.toneVolume)
+    }
+
     /** Runs until cancelled, beeping when an incoming talk starts and when it ends. */
     suspend fun signalIncomingTalks(activeTalk: Flow<IncomingTalk?>, wasInterrupted: () -> Boolean = { false }) {
         var previous: IncomingTalk? = null

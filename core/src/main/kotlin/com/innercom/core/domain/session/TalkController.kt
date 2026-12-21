@@ -129,8 +129,12 @@ class TalkController(
         val previous = transmission
         mutableState.update { it.copy(isTransmitting = true, isTalkingToEveryone = toEveryone, failure = null) }
         val next = scope.launch(start = CoroutineStart.LAZY) {
-            previous?.cancelAndJoin()
-            transmit(target)
+            try {
+                previous?.cancelAndJoin()
+                transmit(target)
+            } finally {
+                if (isLatestTransmission()) clearTransmitting()
+            }
         }
         transmission = next
         next.start()
@@ -143,14 +147,17 @@ class TalkController(
             onFailed(error)
         } catch (error: AudioCodecException) {
             onFailed(error)
-        } finally {
-            if (isLatestTransmission()) {
-                mutableState.update { it.copy(isTransmitting = false, isTalkingToEveryone = false) }
-            }
         }
     }
 
-    /** A talk replaced by a switch to everyone must not clear the state of its successor. */
+    private fun clearTransmitting() {
+        mutableState.update { it.copy(isTransmitting = false, isTalkingToEveryone = false) }
+    }
+
+    /**
+     * A talk replaced by a switch to everyone must not clear the state of its successor. Checked around the
+     * whole job, since a release while the previous talk is still ending cancels it before it transmits.
+     */
     private suspend fun isLatestTransmission() = transmission === currentCoroutineContext()[Job]
 
     private fun onFailed(error: RuntimeException) {

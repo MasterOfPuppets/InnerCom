@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.innercom.R
 import com.innercom.data.permission.AndroidLocalNetworkAccess
 
-/** Interim request; the onboarding flow will replace it with a full explanation. */
+/** Shown when the permission was refused during onboarding, since nothing works without it. */
 @Composable
 fun LocalNetworkPermissionCard(onResult: () -> Unit) {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { onResult() }

@@ -55,6 +55,22 @@ import com.innercom.core.domain.identity.DeviceIdentityRepository
 import com.innercom.core.domain.identity.DeviceNameGenerator
 import com.innercom.core.domain.identity.DeviceNameValidator
 import com.innercom.core.domain.identity.InitializeDeviceIdentityUseCase
+import com.innercom.core.domain.identity.StartDeviceIdentityUseCase
+import com.innercom.core.domain.network.LocalNetworkConnection
+import com.innercom.core.domain.permission.BatteryOptimization
+import com.innercom.core.domain.settings.GeneralSettingsRepository
+import com.innercom.core.domain.settings.ObserveFeedbackSettingsUseCase
+import com.innercom.core.domain.settings.ObserveGeneralSettingsUseCase
+import com.innercom.core.domain.settings.PreviewToneUseCase
+import com.innercom.core.domain.settings.UpdateFeedbackSettingsUseCase
+import com.innercom.core.domain.settings.UpdateGeneralSettingsUseCase
+import com.innercom.data.network.AndroidLocalNetworkConnection
+import com.innercom.data.power.AndroidBatteryOptimization
+import com.innercom.data.settings.DataStoreGeneralSettingsRepository
+import com.innercom.presentation.onboarding.AndroidOnboardingRequirements
+import com.innercom.presentation.onboarding.OnboardingRequirements
+import com.innercom.presentation.onboarding.OnboardingViewModel
+import com.innercom.presentation.settings.SettingsViewModel
 import com.innercom.core.domain.identity.ObserveDeviceIdentityUseCase
 import com.innercom.core.domain.identity.RenameDeviceUseCase
 import com.innercom.core.domain.settings.NetworkSettingsRepository
@@ -102,6 +118,9 @@ val dataModule = module {
     single<AudioCapture> { AndroidAudioCapture(androidContext(), get(), get<AudioDispatchers>().capture, get()) }
     single<AudioPlayback> { AndroidAudioPlayback(get(), get()) }
     single<FeedbackSettingsRepository> { DataStoreFeedbackSettingsRepository(get(), get()) }
+    single<GeneralSettingsRepository> { DataStoreGeneralSettingsRepository(get(), get()) }
+    single<BatteryOptimization> { AndroidBatteryOptimization(androidContext()) }
+    single<LocalNetworkConnection> { AndroidLocalNetworkConnection(androidContext()) }
     single<FeedbackOutput> { AndroidFeedbackOutput(androidContext(), get(), get()) }
 }
 
@@ -119,6 +138,12 @@ val domainModule = module {
     factory { DeviceNameGenerator() }
     factoryOf(::DeviceNameValidator)
     factoryOf(::InitializeDeviceIdentityUseCase)
+    factoryOf(::StartDeviceIdentityUseCase)
+    factoryOf(::ObserveFeedbackSettingsUseCase)
+    factoryOf(::UpdateFeedbackSettingsUseCase)
+    factoryOf(::PreviewToneUseCase)
+    factoryOf(::ObserveGeneralSettingsUseCase)
+    factoryOf(::UpdateGeneralSettingsUseCase)
     factoryOf(::ObserveDeviceIdentityUseCase)
     factoryOf(::RenameDeviceUseCase)
     factoryOf(::RunPeerDiscoveryUseCase)
@@ -140,6 +165,9 @@ val domainModule = module {
 val presentationModule = module {
     viewModelOf(::MainViewModel)
     viewModelOf(::TalkViewModel)
+    viewModelOf(::OnboardingViewModel)
+    viewModelOf(::SettingsViewModel)
+    single<OnboardingRequirements> { AndroidOnboardingRequirements(androidContext(), get(), get()) }
 }
 
 val appModules = listOf(dataModule, domainModule, presentationModule)

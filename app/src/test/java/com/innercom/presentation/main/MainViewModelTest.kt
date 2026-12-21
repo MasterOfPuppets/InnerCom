@@ -9,7 +9,13 @@ import com.innercom.core.domain.model.Peer
 import com.innercom.core.domain.model.PeerAddress
 import com.innercom.core.domain.model.PeerCapabilities
 import com.innercom.core.domain.model.PeerStatus
+import com.innercom.core.domain.network.LocalNetworkConnection
+import com.innercom.core.domain.permission.BatteryOptimization
 import com.innercom.core.domain.permission.LocalNetworkAccess
+import com.innercom.core.domain.settings.GeneralSettings
+import com.innercom.core.domain.settings.GeneralSettingsRepository
+import com.innercom.core.domain.settings.ObserveGeneralSettingsUseCase
+import com.innercom.core.domain.settings.UpdateGeneralSettingsUseCase
 import com.innercom.service.IntercomSwitch
 import kotlinx.coroutines.flow.StateFlow
 import com.innercom.core.domain.settings.NetworkSettings
@@ -34,9 +40,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -53,6 +57,9 @@ class MainViewModelTest {
     private val directory = PeerDirectory()
     private val engine = RecordingEngine()
     private val intercomSwitch = FakeIntercomSwitch()
+    private val battery = FakeBatteryOptimization()
+    private val connection = FakeLocalNetworkConnection()
+    private val generalSettings = InMemoryGeneralSettingsRepository()
     private lateinit var viewModel: MainViewModel
 
     @Before
@@ -75,6 +82,36 @@ class MainViewModelTest {
 
         assertFalse(waitingViewModel.state.value.needsLocalNetworkPermission)
         assertNotNull(waitingEngine.lastIdentity)
+    }
+
+    @Test
+    fun `battery warning shows while restricted until dismissed`() {
+        battery.restricting.value = true
+        assertTrue(viewModel.state.value.showBatteryWarning)
+
+        viewModel.onBatteryWarningDismiss()
+
+        assertFalse(viewModel.state.value.showBatteryWarning)
+    }
+
+    @Test
+    fun `battery warning disappears once background use is allowed`() {
+        battery.restricting.value = true
+
+        battery.nextRefresh = false
+        viewModel.onBatteryStateChanged()
+
+        assertFalse(viewModel.state.value.showBatteryWarning)
+    }
+
+    @Test
+    fun `no-network warning only without local network and without peers`() {
+        connection.isConnected.value = false
+        assertTrue(viewModel.state.value.showNoNetworkWarning)
+
+        directory.publish(listOf(Peer(DeviceId.random(Random(9)), "Hotspot", PeerCapabilities.FULL, PeerAddress("10.0.0.9", 47820), PeerStatus.REACHABLE)))
+
+        assertFalse(viewModel.state.value.showNoNetworkWarning)
     }
 
     @Test
@@ -103,6 +140,10 @@ class MainViewModelTest {
             ObservePeersUseCase(directory),
             access,
             intercomSwitch,
+            battery,
+            connection,
+            ObserveGeneralSettingsUseCase(generalSettings),
+            UpdateGeneralSettingsUseCase(generalSettings),
         )
     }
 
@@ -234,6 +275,27 @@ class MainViewModelTest {
         override val isOn = MutableStateFlow(true)
         override fun setOn(on: Boolean) {
             isOn.value = on
+        }
+    }
+
+    private class FakeBatteryOptimization : BatteryOptimization {
+        val restricting = MutableStateFlow(false)
+        var nextRefresh: Boolean? = null
+        override val isRestricting: StateFlow<Boolean> = restricting
+        override fun refresh() {
+            nextRefresh?.let { restricting.value = it }
+        }
+    }
+
+    private class FakeLocalNetworkConnection : LocalNetworkConnection {
+        override val isConnected = MutableStateFlow(true)
+    }
+
+    private class InMemoryGeneralSettingsRepository : GeneralSettingsRepository {
+        private val current = MutableStateFlow(GeneralSettings())
+        override fun observe(): Flow<GeneralSettings> = current
+        override suspend fun update(transform: (GeneralSettings) -> GeneralSettings) {
+            current.value = transform(current.value)
         }
     }
 }

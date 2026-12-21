@@ -93,15 +93,16 @@ private fun AudioControls(state: TalkUiState, onMuteToggle: () -> Unit, onOutput
         )
         AssistChip(
             onClick = onOutputToggle,
-            label = { Text(stringResource(outputLabel(state.output))) },
+            label = { Text(stringResource(switchOutputLabel(state.output))) },
         )
     }
 }
 
+/** The chip names the output it switches to, not the one in use. */
 @StringRes
-private fun outputLabel(output: AudioOutput): Int = when (output) {
-    AudioOutput.SPEAKER -> R.string.talk_output_speaker
-    AudioOutput.EARPIECE -> R.string.talk_output_earpiece
+private fun switchOutputLabel(current: AudioOutput): Int = when (current) {
+    AudioOutput.SPEAKER -> R.string.talk_output_earpiece
+    AudioOutput.EARPIECE -> R.string.talk_output_speaker
 }
 
 @Composable

@@ -62,8 +62,13 @@ class AndroidAudioRouter(
         synchronized(lock) { if (users == 0 && active) deactivate() }
     }
 
+    private val giveUpCommunicationMode = Runnable {
+        synchronized(lock) { if (!active) mutableOwnsCommunicationMode.value = false }
+    }
+
     init {
         audioManager.registerAudioDeviceCallback(HeadsetCallback(), handler)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) watchModeChanges()
     }
 
     override fun setPreferredOutput(output: AudioOutput) {
@@ -92,6 +97,7 @@ class AndroidAudioRouter(
     private fun activate() {
         active = true
         focusLost = false
+        handler.removeCallbacks(giveUpCommunicationMode)
         if (audioManager.requestAudioFocus(focusRequest) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) onFocusDenied()
         if (isCallMode(audioManager.mode)) return
         mutableOwnsCommunicationMode.value = true
@@ -111,7 +117,38 @@ class AndroidAudioRouter(
 
     private fun restoreNormalMode() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) audioManager.clearCommunicationDevice() else setSpeakerphone(false)
-        if (!focusLost && audioManager.mode == AudioManager.MODE_IN_COMMUNICATION) audioManager.mode = AudioManager.MODE_NORMAL
+        logger.debug(TAG, "Restoring normal mode: mode=${audioManager.mode} focusLost=$focusLost")
+        if (focusLost) {
+            mutableOwnsCommunicationMode.value = false
+            return
+        }
+        audioManager.mode = AudioManager.MODE_NORMAL
+        awaitNormalMode()
+    }
+
+    /**
+     * Since Android 12 mode changes are applied asynchronously (Samsung takes seconds), so the communication
+     * mode is still reported after it was given back; it stays ours until the switch is seen, or a timeout.
+     */
+    private fun awaitNormalMode() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            mutableOwnsCommunicationMode.value = false
+            return
+        }
+        handler.postDelayed(giveUpCommunicationMode, MODE_SWITCH_TIMEOUT_MILLIS)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun watchModeChanges() {
+        audioManager.addOnModeChangedListener({ handler.post(it) }) { mode ->
+            logger.debug(TAG, "Audio mode changed to $mode")
+            synchronized(lock) { onModeChanged(mode) }
+        }
+    }
+
+    private fun onModeChanged(mode: Int) {
+        if (active || mode == AudioManager.MODE_IN_COMMUNICATION) return
+        handler.removeCallbacks(giveUpCommunicationMode)
         mutableOwnsCommunicationMode.value = false
     }
 
@@ -170,6 +207,7 @@ class AndroidAudioRouter(
     companion object {
         private const val TAG = "AudioRouter"
         private const val LINGER_MILLIS = 2_000L
+        private const val MODE_SWITCH_TIMEOUT_MILLIS = 10_000L
 
         /** BLE headsets only exist on Android 12+; on older versions the value simply never matches. */
         @SuppressLint("InlinedApi")

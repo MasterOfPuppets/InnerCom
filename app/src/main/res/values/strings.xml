@@ -17,7 +17,7 @@
 
     <string name="peers_title">Nearby devices</string>
     <string name="peers_empty">Looking for devices on this Wi-Fi network…</string>
-    <string name="peers_isolation_warning">Some devices are visible but cannot be reached. Your router may be isolating devices from each other (AP isolation). Try another network or disable client isolation on the router.</string>
+    <string name="peers_isolation_warning">Some devices are visible but cannot be reached. The network is probably keeping devices apart (often called AP or client isolation, common on guest networks). Use another Wi-Fi, turn off client isolation in the router settings, or connect everyone to a phone hotspot.</string>
     <string name="peer_status_connecting">Connecting…</string>
     <string name="peer_status_online">Online</string>
     <string name="peer_status_unreachable">Unreachable</string>
@@ -55,4 +55,28 @@
     <string name="intercom_off_message">Nobody can see or talk to this device. Turn it on to join the network again.</string>
     <string name="talk_button_in_call">On a call</string>
     <string name="talk_paused_in_call">Paused during the call</string>
+    <string name="onboarding_progress">Step %1$d of %2$d</string>
+    <string name="onboarding_allow">Allow</string>
+    <string name="onboarding_not_now">Not now</string>
+    <string name="onboarding_local_network_title">Find devices near you</string>
+    <string name="onboarding_local_network_body">InnerCom talks to the other devices directly over your Wi-Fi, without the internet and without any account. Android asks you to allow access to devices on your local network so it can find and reach them.</string>
+    <string name="onboarding_microphone_title">Talk with your voice</string>
+    <string name="onboarding_microphone_body">The microphone is only switched on while you hold the talk button. Your voice goes straight to the device you are talking to and is never recorded or stored.</string>
+    <string name="onboarding_notifications_title">Keep listening in the background</string>
+    <string name="onboarding_notifications_body">InnerCom keeps a silent notification while it is on, so it can hear the others with the screen off. It also lets you silence a talk or open the app quickly.</string>
+    <string name="onboarding_battery_title">Don\'t miss a call</string>
+    <string name="onboarding_battery_body">To save battery, Android may put InnerCom to sleep with the screen off, and then you would not hear the others. Allow it to run in the background. You can turn it off at any time with the switch at the top.</string>
+    <string name="onboarding_battery_action">Allow background use</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_tone_volume">Beep volume: %1$d%%</string>
+    <string name="settings_tone_style">Beep style</string>
+    <string name="settings_tone_style_classic">Classic</string>
+    <string name="settings_vibration">Vibrate when talking</string>
+    <string name="settings_random_name">New random name on each launch</string>
+    <string name="settings_random_name_hint">Others will see a different fun name every time you open InnerCom.</string>
+    <string name="network_none_warning">Not connected to Wi-Fi. Connect to the same Wi-Fi as the others, or turn on a hotspot they can join.</string>
+    <string name="battery_warning_title">InnerCom may fall asleep</string>
+    <string name="battery_warning_body">Battery optimisation can stop InnerCom with the screen off, so you would not hear the others. On Samsung phones, also make sure InnerCom is not in the list of sleeping apps (Settings, Battery, Background usage limits).</string>
+    <string name="battery_warning_allow">Allow background use</string>
+    <string name="battery_warning_dismiss">Dismiss</string>
 </resources>

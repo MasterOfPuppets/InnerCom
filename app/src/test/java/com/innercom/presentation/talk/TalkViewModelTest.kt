@@ -52,6 +52,7 @@ import com.innercom.core.domain.transport.ReceivedPacket
 import com.innercom.core.protocol.Packet
 import com.innercom.core.protocol.TalkScope
 import com.innercom.data.RecordingLogger
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -96,6 +97,7 @@ class TalkViewModelTest {
     private val router = RecordingRouter()
     private var permissionGrants = 0
     private val interruptions = FakeInterruptions()
+    private val feedbackOutput = GatedFeedbackOutput()
     private val alice = peer(2, "Alice")
     private val bob = peer(3, "Bob")
 
@@ -163,6 +165,22 @@ class TalkViewModelTest {
         viewModel.onTalkReleased()
         assertFalse(viewModel.state.value.isTransmitting)
         assertFalse(viewModel.state.value.isTalkingToEveryone)
+    }
+
+    @Test
+    fun `releasing while the direct talk is still ending stops the switch to everyone`() {
+        directory.publish(listOf(alice))
+        val viewModel = createViewModel(capture = endlessCapture())
+        viewModel.onTalkPressed()
+        val endBeep = feedbackOutput.holdTones()
+
+        viewModel.onTalkToEveryone()
+        viewModel.onTalkReleased()
+        endBeep.complete(Unit)
+
+        assertFalse(viewModel.state.value.isTransmitting)
+        assertFalse(viewModel.state.value.isTalkingToEveryone)
+        assertFalse(localAudioState.transmitting.value)
     }
 
     @Test
@@ -287,7 +305,7 @@ class TalkViewModelTest {
         val audioSettings = DefaultAudioSettingsRepository()
         val receiver = AudioReceiver(transport, NoopCodecFactory(), NoopPlayback(), { 0L }, RecordingLogger(), dispatcher)
         val transmitter = AudioTransmitter(transport, NoopCodecFactory(), capture, directory, RecordingLogger(), dispatcher)
-        val feedback = TalkFeedback(DefaultFeedbackSettingsRepository(), localAudioState, SilentFeedbackOutput())
+        val feedback = TalkFeedback(DefaultFeedbackSettingsRepository(), localAudioState, feedbackOutput)
         val scope = CoroutineScope(dispatcher)
         val controller = TalkController(
             scope,
@@ -390,8 +408,16 @@ class TalkViewModelTest {
         override suspend fun update(settings: FeedbackSettings) = Unit
     }
 
-    private class SilentFeedbackOutput : FeedbackOutput {
-        override suspend fun playTone(pcm: ShortArray, volume: Float) = Unit
+    /** Silent; tones can be held to keep a talk busy ending, as a real end beep does for a moment. */
+    private class GatedFeedbackOutput : FeedbackOutput {
+        private var gate: CompletableDeferred<Unit>? = null
+
+        fun holdTones() = CompletableDeferred<Unit>().also { gate = it }
+
+        override suspend fun playTone(pcm: ShortArray, volume: Float) {
+            gate?.await()
+        }
+
         override fun vibrate() = Unit
     }
 

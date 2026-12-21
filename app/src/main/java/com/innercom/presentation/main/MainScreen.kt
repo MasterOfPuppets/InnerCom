@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Card
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -14,8 +16,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -25,6 +31,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.innercom.R
 import com.innercom.core.domain.model.DeviceId
+import com.innercom.presentation.settings.SettingsSheet
 import com.innercom.presentation.talk.TalkPanel
 import com.innercom.presentation.talk.TalkViewModel
 import com.innercom.presentation.theme.InnerComTheme
@@ -35,7 +42,7 @@ fun MainScreen(viewModel: MainViewModel = koinViewModel(), talkViewModel: TalkVi
     val state by viewModel.state.collectAsStateWithLifecycle()
     val talkState by talkViewModel.state.collectAsStateWithLifecycle()
     LifecycleResumeEffect(Unit) {
-        viewModel.onLocalNetworkPermissionChanged()
+        viewModel.onResume()
         onPauseOrDispose { }
     }
     MainContent(
@@ -51,6 +58,7 @@ fun MainScreen(viewModel: MainViewModel = koinViewModel(), talkViewModel: TalkVi
         selection = PeerSelection(talkState.target?.id, talkViewModel::onPeerClick),
         talkPanel = { TalkPanel(viewModel = talkViewModel) },
         permissionCard = { LocalNetworkPermissionCard(onResult = viewModel::onLocalNetworkPermissionChanged) },
+        batteryCard = { BatteryWarning(viewModel::onBatteryStateChanged, viewModel::onBatteryWarningDismiss) },
     )
 }
 
@@ -62,7 +70,9 @@ private fun MainContent(
     selection: PeerSelection = PeerSelection(null) {},
     talkPanel: @Composable () -> Unit = {},
     permissionCard: @Composable () -> Unit = {},
+    batteryCard: @Composable () -> Unit = {},
 ) {
+    var showSettings by rememberSaveable { mutableStateOf(false) }
     Scaffold { innerPadding ->
         Column(
             modifier = Modifier
@@ -71,14 +81,16 @@ private fun MainContent(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Header(isOn = state.isOn, onSwitchChange = onSwitchChange)
+            Header(isOn = state.isOn, onSwitchChange = onSwitchChange, onSettingsClick = { showSettings = true })
             state.deviceName?.let { DeviceNameCard(it, actions.onRenameClick) }
             if (!state.isOn) {
                 OffNotice(Modifier.weight(1f))
                 return@Column
             }
             if (state.needsLocalNetworkPermission) permissionCard()
+            if (state.showNoNetworkWarning) NoNetworkWarning()
             if (state.showIsolationWarning) IsolationWarning()
+            if (state.showBatteryWarning) batteryCard()
             PeerList(
                 peers = state.peers,
                 selectedPeerId = selection.selectedPeerId,
@@ -89,10 +101,11 @@ private fun MainContent(
         }
     }
     state.nameEditor?.let { RenameDeviceDialog(it, actions) }
+    if (showSettings) SettingsSheet(onDismiss = { showSettings = false })
 }
 
 @Composable
-private fun Header(isOn: Boolean, onSwitchChange: (Boolean) -> Unit) {
+private fun Header(isOn: Boolean, onSwitchChange: (Boolean) -> Unit, onSettingsClick: () -> Unit) {
     val switchLabel = stringResource(R.string.intercom_switch)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
@@ -100,6 +113,9 @@ private fun Header(isOn: Boolean, onSwitchChange: (Boolean) -> Unit) {
             style = MaterialTheme.typography.headlineMedium,
             modifier = Modifier.weight(1f),
         )
+        IconButton(onClick = onSettingsClick) {
+            Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings_title))
+        }
         Switch(
             checked = isOn,
             onCheckedChange = onSwitchChange,

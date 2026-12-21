@@ -46,6 +46,15 @@ class TalkFeedbackTest {
     }
 
     @Test
+    fun `preview plays even when muted, at the given settings`() = runTest {
+        localAudioState.setMuted(true)
+
+        feedback().preview(FeedbackSettings(toneVolumePercent = 30))
+
+        assertEquals(listOf(FeedbackEvent.INCOMING_TALK_START), output.tones)
+    }
+
+    @Test
     fun `no beeps during a call`() = runTest {
         localAudioState.setInCall(true)
 

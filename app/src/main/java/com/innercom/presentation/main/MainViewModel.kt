@@ -8,11 +8,16 @@ import com.innercom.core.domain.identity.InitializeDeviceIdentityUseCase
 import com.innercom.core.domain.identity.ObserveDeviceIdentityUseCase
 import com.innercom.core.domain.identity.RenameDeviceUseCase
 import com.innercom.core.domain.identity.RenameResult
+import com.innercom.core.domain.network.LocalNetworkConnection
+import com.innercom.core.domain.permission.BatteryOptimization
 import com.innercom.core.domain.permission.LocalNetworkAccess
+import com.innercom.core.domain.settings.ObserveGeneralSettingsUseCase
+import com.innercom.core.domain.settings.UpdateGeneralSettingsUseCase
 import com.innercom.service.IntercomSwitch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -24,6 +29,10 @@ class MainViewModel(
     private val observePeers: ObservePeersUseCase,
     private val localNetworkAccess: LocalNetworkAccess,
     private val intercomSwitch: IntercomSwitch,
+    private val batteryOptimization: BatteryOptimization,
+    private val localNetworkConnection: LocalNetworkConnection,
+    private val observeGeneralSettings: ObserveGeneralSettingsUseCase,
+    private val updateGeneralSettings: UpdateGeneralSettingsUseCase,
 ) : ViewModel() {
 
     private val mutableState = MutableStateFlow(MainUiState())
@@ -35,6 +44,22 @@ class MainViewModel(
         viewModelScope.launch { collectPeers() }
         viewModelScope.launch { collectLocalNetworkAccess() }
         viewModelScope.launch { intercomSwitch.isOn.collect { on -> mutableState.update { it.copy(isOn = on) } } }
+        viewModelScope.launch { collectBatteryWarning() }
+        viewModelScope.launch { localNetworkConnection.isConnected.collect { on -> mutableState.update { it.copy(isOnLocalNetwork = on) } } }
+    }
+
+    /** The user may have changed permissions or battery settings while away. */
+    fun onResume() {
+        localNetworkAccess.refresh()
+        batteryOptimization.refresh()
+    }
+
+    fun onBatteryStateChanged() {
+        batteryOptimization.refresh()
+    }
+
+    fun onBatteryWarningDismiss() {
+        viewModelScope.launch { updateGeneralSettings { it.copy(batteryWarningDismissed = true) } }
     }
 
     fun onSwitchChange(on: Boolean) {
@@ -78,6 +103,12 @@ class MainViewModel(
         observePeers().collect { peers ->
             mutableState.update { it.copy(peers = peers) }
         }
+    }
+
+    private suspend fun collectBatteryWarning() {
+        combine(batteryOptimization.isRestricting, observeGeneralSettings()) { restricting, settings ->
+            restricting && !settings.batteryWarningDismissed
+        }.collect { show -> mutableState.update { it.copy(showBatteryWarning = show) } }
     }
 
     private suspend fun collectLocalNetworkAccess() {
