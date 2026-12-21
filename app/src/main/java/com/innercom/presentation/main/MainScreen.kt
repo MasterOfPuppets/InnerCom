@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.innercom.R
 import com.innercom.presentation.talk.TalkPanel
@@ -27,6 +28,10 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 fun MainScreen(viewModel: MainViewModel = koinViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(Unit) {
+        viewModel.onLocalNetworkPermissionChanged()
+        onPauseOrDispose { }
+    }
     MainContent(
         state = state,
         actions = NameActions(
@@ -37,6 +42,7 @@ fun MainScreen(viewModel: MainViewModel = koinViewModel()) {
             onDismiss = viewModel::onRenameDismiss,
         ),
         talkPanel = { TalkPanel() },
+        permissionCard = { LocalNetworkPermissionCard(onResult = viewModel::onLocalNetworkPermissionChanged) },
     )
 }
 
@@ -45,6 +51,7 @@ private fun MainContent(
     state: MainUiState,
     actions: NameActions,
     talkPanel: @Composable () -> Unit = {},
+    permissionCard: @Composable () -> Unit = {},
 ) {
     Scaffold { innerPadding ->
         Column(
@@ -59,6 +66,7 @@ private fun MainContent(
                 style = MaterialTheme.typography.headlineMedium,
             )
             state.deviceName?.let { DeviceNameCard(it, actions.onRenameClick) }
+            if (state.needsLocalNetworkPermission) permissionCard()
             if (state.showIsolationWarning) IsolationWarning()
             PeerList(peers = state.peers, modifier = Modifier.weight(1f))
             talkPanel()

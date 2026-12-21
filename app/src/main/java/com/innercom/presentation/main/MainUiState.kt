@@ -8,6 +8,7 @@ data class MainUiState(
     val deviceName: String? = null,
     val nameEditor: NameEditorState? = null,
     val peers: List<Peer> = emptyList(),
+    val needsLocalNetworkPermission: Boolean = false,
 ) {
     val showIsolationWarning: Boolean
         get() = peers.any { it.status == PeerStatus.UNREACHABLE }

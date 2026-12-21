@@ -9,6 +9,7 @@ import com.innercom.core.domain.identity.InitializeDeviceIdentityUseCase
 import com.innercom.core.domain.identity.ObserveDeviceIdentityUseCase
 import com.innercom.core.domain.identity.RenameDeviceUseCase
 import com.innercom.core.domain.identity.RenameResult
+import com.innercom.core.domain.permission.LocalNetworkAccess
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,6 +23,7 @@ class MainViewModel(
     private val nameGenerator: DeviceNameGenerator,
     private val runPeerDiscovery: RunPeerDiscoveryUseCase,
     private val observePeers: ObservePeersUseCase,
+    private val localNetworkAccess: LocalNetworkAccess,
 ) : ViewModel() {
 
     private val mutableState = MutableStateFlow(MainUiState())
@@ -32,6 +34,12 @@ class MainViewModel(
         viewModelScope.launch { collectIdentity() }
         viewModelScope.launch { runPeerDiscovery() }
         viewModelScope.launch { collectPeers() }
+        viewModelScope.launch { collectLocalNetworkAccess() }
+    }
+
+    /** Called after the permission dialog and whenever the screen resumes (the user may have used settings). */
+    fun onLocalNetworkPermissionChanged() {
+        localNetworkAccess.refresh()
     }
 
     fun onRenameClick() {
@@ -65,6 +73,12 @@ class MainViewModel(
     private suspend fun collectPeers() {
         observePeers().collect { peers ->
             mutableState.update { it.copy(peers = peers) }
+        }
+    }
+
+    private suspend fun collectLocalNetworkAccess() {
+        localNetworkAccess.isGranted.collect { granted ->
+            mutableState.update { it.copy(needsLocalNetworkPermission = !granted) }
         }
     }
 

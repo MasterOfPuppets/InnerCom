@@ -43,7 +43,8 @@
 ### Stack
 - **Linguagem:** Kotlin (sem Java novo).
 - **UI:** Jetpack Compose + Material 3, ecrã único, tema claro/escuro.
-- **Min SDK:** 26 (Android 8.0). **Compile SDK:** 36.1. **Target SDK:** 36.
+- **Min SDK:** 26 (Android 8.0). **Compile SDK:** 37.1 (exigido pelo Compose atual). **Target SDK:** 37 (Android 17).
+- **Rede local (Android 17+):** com target 37, todo o tráfego local (UDP unicast/broadcast/multicast, mDNS) exige a permissão de runtime `ACCESS_LOCAL_NETWORK` (grupo "Dispositivos próximos"). A descoberta só arranca quando concedida (`LocalNetworkAccess` no `:core`).
 - **Módulos Gradle:** `:core` (Kotlin/JVM puro, sem dependências Android — convertível em Kotlin Multiplatform) e `:app` (Android).
 - **Build:** Gradle Kotlin DSL (`*.gradle.kts`) com version catalog (`gradle/libs.versions.toml`).
 - **Concorrência:** Kotlin Coroutines + Flow/StateFlow (sem RxJava, sem `Thread` manual fora do pipeline de áudio).

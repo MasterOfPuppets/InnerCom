@@ -12,7 +12,9 @@ import com.innercom.core.domain.settings.AudioSettingsRepository
 import com.innercom.data.audio.AndroidAudioCapture
 import com.innercom.data.audio.AndroidAudioPlayback
 import com.innercom.data.audio.AudioDispatchers
+import com.innercom.core.domain.permission.LocalNetworkAccess
 import com.innercom.data.codec.OpusCodecFactory
+import com.innercom.data.permission.AndroidLocalNetworkAccess
 import com.innercom.data.settings.DataStoreAudioSettingsRepository
 import com.innercom.core.domain.discovery.DiscoveryEngine
 import com.innercom.core.domain.discovery.ObservePeersUseCase
@@ -56,6 +58,7 @@ val dataModule = module {
     single<PacketTransport> { UdpPacketTransport(get(), get()) }
     single { MulticastLockHolder(androidContext()) }
     single<ServiceDiscovery> { NsdServiceDiscovery(androidContext(), get(), get()) }
+    single<LocalNetworkAccess> { AndroidLocalNetworkAccess(androidContext()) }
     single<AudioSettingsRepository> { DataStoreAudioSettingsRepository(get(), get()) }
     single { AudioDispatchers() }
     single<AudioCodecFactory> { OpusCodecFactory() }

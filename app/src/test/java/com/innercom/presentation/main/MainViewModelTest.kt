@@ -9,6 +9,8 @@ import com.innercom.core.domain.model.Peer
 import com.innercom.core.domain.model.PeerAddress
 import com.innercom.core.domain.model.PeerCapabilities
 import com.innercom.core.domain.model.PeerStatus
+import com.innercom.core.domain.permission.LocalNetworkAccess
+import kotlinx.coroutines.flow.StateFlow
 import com.innercom.core.domain.settings.NetworkSettings
 import com.innercom.core.domain.settings.NetworkSettingsRepository
 import kotlinx.coroutines.awaitCancellation
@@ -50,15 +52,51 @@ class MainViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
+        viewModel = createViewModel(FakeLocalNetworkAccess(granted = true), engine)
+    }
+
+    @Test
+    fun `discovery waits for local network permission`() {
+        val access = FakeLocalNetworkAccess(granted = false)
+        val waitingEngine = RecordingEngine()
+        val waitingViewModel = createViewModel(access, waitingEngine)
+
+        assertTrue(waitingViewModel.state.value.needsLocalNetworkPermission)
+        assertNull(waitingEngine.lastIdentity)
+
+        access.grantOnNextRefresh = true
+        waitingViewModel.onLocalNetworkPermissionChanged()
+
+        assertFalse(waitingViewModel.state.value.needsLocalNetworkPermission)
+        assertNotNull(waitingEngine.lastIdentity)
+    }
+
+    @Test
+    fun `no permission card when access is granted`() {
+        assertFalse(viewModel.state.value.needsLocalNetworkPermission)
+    }
+
+    private fun createViewModel(access: LocalNetworkAccess, discoveryEngine: PeerDiscoveryEngine): MainViewModel {
         val generator = DeviceNameGenerator(Random(3))
-        viewModel = MainViewModel(
+        return MainViewModel(
             InitializeDeviceIdentityUseCase(repository, generator),
             ObserveDeviceIdentityUseCase(repository),
             RenameDeviceUseCase(repository, DeviceNameValidator()),
             generator,
-            RunPeerDiscoveryUseCase(repository, DefaultSettingsRepository(), engine),
+            RunPeerDiscoveryUseCase(repository, DefaultSettingsRepository(), access, discoveryEngine),
             ObservePeersUseCase(directory),
+            access,
         )
+    }
+
+    private class FakeLocalNetworkAccess(granted: Boolean) : LocalNetworkAccess {
+        private val state = MutableStateFlow(granted)
+        var grantOnNextRefresh = granted
+        override val isGranted: StateFlow<Boolean> = state
+
+        override fun refresh() {
+            state.value = grantOnNextRefresh
+        }
     }
 
     @Test
