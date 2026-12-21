@@ -79,7 +79,6 @@ class AudioTransmitterTest {
             codecFactory = FakeCodecFactory(),
             capture = FakeCapture(listOf(10, 11, 12)),
             directory = directory,
-            logger = SilentLogger,
             dispatcher = UnconfinedTestDispatcher(testScheduler),
         ).transmit(senderId, target, AudioSettings(), NetworkSettings())
     }

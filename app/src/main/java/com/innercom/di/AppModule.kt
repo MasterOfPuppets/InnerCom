@@ -148,7 +148,7 @@ val domainModule = module {
     factoryOf(::RenameDeviceUseCase)
     factoryOf(::RunPeerDiscoveryUseCase)
     factoryOf(::ObservePeersUseCase)
-    single { AudioTransmitter(get(), get(), get(), get(), get(), get<AudioDispatchers>().capture) }
+    single { AudioTransmitter(get(), get(), get(), get(), get<AudioDispatchers>().capture) }
     single { AudioReceiver(get(), get(), get(), get(), get(), get<AudioDispatchers>().playback) }
     factoryOf(::TransmitAudioUseCase)
     factoryOf(::RunAudioReceiverUseCase)

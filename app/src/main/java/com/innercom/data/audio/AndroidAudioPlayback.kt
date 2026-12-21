@@ -24,7 +24,6 @@ class AndroidAudioPlayback(
         holdRoute()
         val activeTrack = track ?: createTrack().also { track = it }
         activeTrack.play()
-        logger.debug(TAG, "Started: playState=${activeTrack.playState} device=${activeTrack.routedDevice?.productName}")
         if (activeTrack.playState != AudioTrack.PLAYSTATE_PLAYING) logger.warn(TAG, "Track did not start playing")
     }
 
@@ -32,7 +31,7 @@ class AndroidAudioPlayback(
         val activeTrack = track ?: throw AudioDeviceException("Playback not started")
         val written = activeTrack.write(pcm, 0, pcm.size, AudioTrack.WRITE_BLOCKING)
         if (written == AudioTrack.ERROR_DEAD_OBJECT) return recreateDeadTrack()
-        if (written < pcm.size) logger.warn(TAG, "Short speaker write: $written of ${pcm.size}, playState=${activeTrack.playState}")
+        if (written < pcm.size) logger.warn(TAG, "Short speaker write: $written of ${pcm.size}")
     }
 
     /** The audio server invalidates tracks (e.g. on route or policy changes); a dead track stays silent forever. */
@@ -44,14 +43,12 @@ class AndroidAudioPlayback(
 
     override fun stop() {
         val activeTrack = track ?: return
-        logger.debug(TAG, "Stopping: underruns=${activeTrack.underrunCount} head=${activeTrack.playbackHeadPosition}")
         activeTrack.stop()
         releaseRoute()
     }
 
     override fun abort() {
         val activeTrack = track ?: return
-        logger.debug(TAG, "Aborted: underruns=${activeTrack.underrunCount} head=${activeTrack.playbackHeadPosition}")
         close()
     }
 
@@ -92,10 +89,7 @@ class AndroidAudioPlayback(
             .setTransferMode(AudioTrack.MODE_STREAM)
             .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
             .build()
-        if (created.state == AudioTrack.STATE_INITIALIZED) {
-            logger.info(TAG, "Track created: session=${created.audioSessionId}")
-            return created
-        }
+        if (created.state == AudioTrack.STATE_INITIALIZED) return created
         created.release()
         throw AudioDeviceException("Speaker could not be initialised")
     }

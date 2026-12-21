@@ -51,6 +51,16 @@ android {
     }
 }
 
+// AGP has no public API to rename the APK yet, so the implementation type is used.
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.outputs.forEach { output ->
+            val apk = output as? com.android.build.api.variant.impl.VariantOutputImpl ?: return@forEach
+            apk.outputFileName.set(output.versionName.map { "innercom-$it.apk" })
+        }
+    }
+}
+
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17

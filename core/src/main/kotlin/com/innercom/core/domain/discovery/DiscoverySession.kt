@@ -61,7 +61,6 @@ internal class DiscoverySession(
 
     private suspend fun onAnnounce(announce: Packet.Announce, from: PeerAddress) {
         val isNewPeer = !registry.knows(announce.senderId)
-        logMuteChange(announce, isNewPeer)
         registry.onAnnounce(announce, from.host, now())
         if (isNewPeer) sendAnnounce(PeerAddress(from.host, announce.port))
     }
@@ -82,12 +81,6 @@ internal class DiscoverySession(
                 transport.broadcast(goodbye, settings.port)
                 addresses.forEach { send(goodbye, it) }
             }
-        }
-    }
-
-    private fun logMuteChange(announce: Packet.Announce, isNewPeer: Boolean) {
-        if (isNewPeer || registry.isMuted(announce.senderId) != announce.muted) {
-            logger.info(TAG, "Peer ${announce.deviceName} (${announce.senderId}) muted=${announce.muted}")
         }
     }
 
@@ -113,7 +106,6 @@ internal class DiscoverySession(
      */
     private suspend fun onMuteChanged(muted: Boolean) {
         val addresses = registry.compatibleAddresses()
-        logger.info(TAG, "Announcing muted=$muted to ${addresses.size} peers")
         repeat(settings.controlPacketRepetitions) {
             broadcastAnnounce()
             addresses.forEach { sendAnnounce(it) }

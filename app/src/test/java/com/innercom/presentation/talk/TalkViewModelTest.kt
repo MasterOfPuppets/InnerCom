@@ -304,7 +304,7 @@ class TalkViewModelTest {
         val identity = FixedIdentityRepository()
         val audioSettings = DefaultAudioSettingsRepository()
         val receiver = AudioReceiver(transport, NoopCodecFactory(), NoopPlayback(), { 0L }, RecordingLogger(), dispatcher)
-        val transmitter = AudioTransmitter(transport, NoopCodecFactory(), capture, directory, RecordingLogger(), dispatcher)
+        val transmitter = AudioTransmitter(transport, NoopCodecFactory(), capture, directory, dispatcher)
         val feedback = TalkFeedback(DefaultFeedbackSettingsRepository(), localAudioState, feedbackOutput)
         val scope = CoroutineScope(dispatcher)
         val controller = TalkController(

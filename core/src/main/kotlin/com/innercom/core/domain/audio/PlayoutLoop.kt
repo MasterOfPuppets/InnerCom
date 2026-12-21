@@ -27,11 +27,6 @@ private class IncomingStream(
     var ended = false
     var playing = false
     var consecutiveMissing = 0
-    var framesPlayed = 0
-    var framesReplaced = 0
-    var underruns = 0
-    var framesReceived = 0
-    var framesRejected = 0
 
     fun matches(senderId: DeviceId, talkId: Int) = this.senderId == senderId && this.talkId == talkId
 }
@@ -83,7 +78,7 @@ internal class PlayoutLoop(
         drainInbox()
         when {
             skipRequested.getAndSet(false) -> interrupt(stream)
-            shouldFinish(stream) -> finish(stream, finishReason(stream))
+            shouldFinish(stream) -> finish(stream)
             !stream.playing -> primeOrWait(stream)
             else -> playNextFrame(stream)
         }
@@ -111,8 +106,7 @@ internal class PlayoutLoop(
 
     private fun onAudio(packet: Packet.Audio) {
         val stream = streamFor(packet.senderId, packet.talkId, TalkScope.GENERAL) ?: return
-        stream.framesReceived++
-        if (!stream.buffer.push(packet.frameIndex, packet.opusFrame)) stream.framesRejected++
+        stream.buffer.push(packet.frameIndex, packet.opusFrame)
         stream.lastPacketMillis = now()
     }
 
@@ -157,19 +151,17 @@ internal class PlayoutLoop(
             silence()
         }
         playback.write(pcm)
-        stream.framesPlayed++
     }
 
     private fun decodeNext(stream: IncomingStream): ShortArray = when (val frame = stream.buffer.pop()) {
         is PlayoutFrame.Available -> stream.decoder.decode(frame.opusFrame).also { stream.consecutiveMissing = 0 }
         is PlayoutFrame.Missing -> replaceMissing(stream, frame.nextFrame)
-        PlayoutFrame.Empty -> replaceMissing(stream, nextFrame = null).also { stream.underruns++ }
+        PlayoutFrame.Empty -> replaceMissing(stream, nextFrame = null)
     }
 
     /** Concealment sounds unnatural when stretched, so long gaps fall back to silence. */
     private fun replaceMissing(stream: IncomingStream, nextFrame: ByteArray?): ShortArray {
         stream.consecutiveMissing++
-        stream.framesReplaced++
         if (nextFrame != null) return stream.decoder.recover(nextFrame)
         if (stream.consecutiveMissing <= MAX_CONCEALED_FRAMES) return stream.decoder.conceal()
         return silence()
@@ -181,31 +173,22 @@ internal class PlayoutLoop(
         return drained || timedOut
     }
 
-    private fun finishReason(stream: IncomingStream) = if (stream.ended) "ended" else "timed out"
-
     /** A talk cut short (mute, own transmission, skip) is remembered as finished so it is not rejoined midway. */
     private fun interrupt(stream: IncomingStream) {
         if (stream.playing) playback.abort()
-        release(stream, reason = "interrupted", interrupted = true)
+        release(stream, interrupted = true)
     }
 
-    private fun finish(stream: IncomingStream, reason: String) {
+    private fun finish(stream: IncomingStream) {
         if (stream.playing) playback.stop()
-        release(stream, reason, interrupted = false)
+        release(stream, interrupted = false)
     }
 
-    private fun release(stream: IncomingStream, reason: String, interrupted: Boolean) {
+    private fun release(stream: IncomingStream, interrupted: Boolean) {
         stream.decoder.close()
         current = null
         history.markFinished(stream.senderId, stream.talkId, interrupted)
         activeTalk.value = null
-        logger.info(
-            TAG,
-            "Talk ${stream.talkId} $reason after ${now() - stream.startedMillis} ms: " +
-                "received ${stream.framesReceived} frames (${stream.framesRejected} late or duplicate), " +
-                "played ${stream.framesPlayed} (${stream.framesReplaced} replaced, ${stream.underruns} underruns, " +
-                "${stream.buffer.droppedForLatency} dropped for latency)",
-        )
     }
 
     private fun silence() = ShortArray(AudioFormat.SAMPLES_PER_FRAME)

@@ -17,6 +17,11 @@ local.properties
 *.jks
 keystore.properties
 
+# Signed builds (Android Studio writes them to app/release)
+app/release/
+*.apk
+*.aab
+
 # Logs and OS files
 *.log
 .DS_Store

@@ -8,7 +8,6 @@ import com.innercom.core.domain.model.PeerStatus
 import com.innercom.core.domain.settings.AudioSettings
 import com.innercom.core.domain.settings.NetworkSettings
 import com.innercom.core.domain.transport.PacketTransport
-import com.innercom.core.logging.Logger
 import com.innercom.core.protocol.Packet
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
@@ -20,7 +19,6 @@ class AudioTransmitter(
     private val codecFactory: AudioCodecFactory,
     private val capture: AudioCapture,
     private val directory: PeerDirectory,
-    private val logger: Logger,
     private val dispatcher: CoroutineDispatcher,
     private val random: Random = Random.Default,
 ) {
@@ -35,7 +33,6 @@ class AudioTransmitter(
         withContext(dispatcher) {
             val talkId = random.nextInt()
             val repetitions = networkSettings.controlPacketRepetitions
-            logRecipients(talkId, target)
             codecFactory.createEncoder(audioSettings).use { encoder ->
                 try {
                     sendRepeated(Packet.TalkStart(senderId, talkId, target.scope), target, repetitions)
@@ -45,11 +42,6 @@ class AudioTransmitter(
                 }
             }
         }
-    }
-
-    private fun logRecipients(talkId: Int, target: TalkTarget) {
-        val skippedMuted = directory.peers.value.count { it.muted }
-        logger.info(TAG, "Talk $talkId to $target: ${addressesOf(target).size} recipients, $skippedMuted muted peers skipped")
     }
 
     private suspend fun streamFrames(senderId: DeviceId, talkId: Int, target: TalkTarget, encoder: AudioEncoder) {
@@ -76,8 +68,4 @@ class AudioTransmitter(
 
     private fun canReceiveAudio(peer: Peer) =
         peer.status != PeerStatus.INCOMPATIBLE && peer.capabilities.canReceive && !peer.muted
-
-    private companion object {
-        const val TAG = "AudioTransmitter"
-    }
 }

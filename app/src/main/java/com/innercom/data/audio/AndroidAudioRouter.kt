@@ -117,7 +117,6 @@ class AndroidAudioRouter(
 
     private fun restoreNormalMode() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) audioManager.clearCommunicationDevice() else setSpeakerphone(false)
-        logger.debug(TAG, "Restoring normal mode: mode=${audioManager.mode} focusLost=$focusLost")
         if (focusLost) {
             mutableOwnsCommunicationMode.value = false
             return
@@ -141,7 +140,6 @@ class AndroidAudioRouter(
     @RequiresApi(Build.VERSION_CODES.S)
     private fun watchModeChanges() {
         audioManager.addOnModeChangedListener({ handler.post(it) }) { mode ->
-            logger.debug(TAG, "Audio mode changed to $mode")
             synchronized(lock) { onModeChanged(mode) }
         }
     }

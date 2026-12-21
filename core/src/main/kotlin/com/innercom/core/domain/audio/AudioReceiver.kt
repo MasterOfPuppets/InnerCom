@@ -50,12 +50,7 @@ class AudioReceiver(
                 if (isTalkPacket(received.packet) && received.packet.senderId != ownId) inbox.send(received.packet)
             }
         }
-        logger.info(TAG, "Receiver started")
-        try {
-            receive(inbox, settings)
-        } finally {
-            logger.info(TAG, "Receiver stopped")
-        }
+        receive(inbox, settings)
     }
 
     private suspend fun receive(inbox: Channel<Packet>, settings: AudioSettings) {

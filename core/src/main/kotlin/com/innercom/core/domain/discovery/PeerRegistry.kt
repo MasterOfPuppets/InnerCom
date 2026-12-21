@@ -20,8 +20,6 @@ class PeerRegistry(
 
     fun knows(id: DeviceId): Boolean = id in entries
 
-    fun isMuted(id: DeviceId): Boolean = entries[id]?.muted ?: false
-
     fun onServiceFound(sighting: PeerSighting, nowMillis: Long) {
         val existing = entries[sighting.id]
         entries[sighting.id] = existing?.copy(inServiceDiscovery = true, protocolVersion = sighting.protocolVersion)
