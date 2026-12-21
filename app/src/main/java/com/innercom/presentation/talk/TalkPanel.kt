@@ -109,6 +109,7 @@ private fun StatusText(state: TalkUiState) {
     val incoming = state.incoming
     val text = when {
         state.error != null -> stringResource(messageFor(state.error))
+        state.isInCall -> stringResource(R.string.talk_paused_in_call)
         incoming != null -> incomingText(incoming)
         else -> ""
     }
@@ -204,6 +205,7 @@ private fun buttonTextColor(state: TalkUiState): Color = when {
 @StringRes
 private fun buttonLabel(state: TalkUiState): Int = when {
     state.isTransmitting -> R.string.talk_button_transmitting
+    state.isInCall -> R.string.talk_button_in_call
     state.isChannelBusy -> R.string.talk_button_busy
     else -> R.string.talk_button_idle
 }

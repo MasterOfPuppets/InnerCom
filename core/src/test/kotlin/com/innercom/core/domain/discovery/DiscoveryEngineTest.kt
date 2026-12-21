@@ -135,6 +135,16 @@ class DiscoveryEngineTest {
     }
 
     @Test
+    fun `a call is announced as muted`() = runEngineTest {
+        receive(Packet.Announce(peerId, "Groovy Lamarr", PeerCapabilities.FULL, 47820), peerAddress)
+
+        localAudioState.setInCall(true)
+        runCurrent()
+
+        assertTrue(transport.sentTo(peerAddress).filterIsInstance<Packet.Announce>().last().muted)
+    }
+
+    @Test
     fun `goodbye removes the peer at once`() = runEngineTest {
         receive(Packet.Announce(peerId, "Groovy Lamarr", PeerCapabilities.FULL, 47820), peerAddress)
 

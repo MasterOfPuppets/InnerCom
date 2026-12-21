@@ -46,6 +46,15 @@ class TalkFeedbackTest {
     }
 
     @Test
+    fun `no beeps during a call`() = runTest {
+        localAudioState.setInCall(true)
+
+        feedback().onOwnTalkStarting()
+
+        assertEquals(emptyList<FeedbackEvent>(), output.tones)
+    }
+
+    @Test
     fun `settings can disable vibration and beeps`() = runTest {
         feedback(FeedbackSettings(toneVolumePercent = 0, vibrationEnabled = false)).onOwnTalkStarting()
 

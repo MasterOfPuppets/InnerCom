@@ -45,7 +45,7 @@ class TalkFeedback(
     }
 
     private suspend fun playIfAudible(event: FeedbackEvent, settings: FeedbackSettings) {
-        if (localAudioState.muted.value || settings.toneVolumePercent == 0) return
+        if (localAudioState.muted.value || localAudioState.inCall.value || settings.toneVolumePercent == 0) return
         output.playTone(ToneSynthesizer.synthesize(settings.toneStyle, event), settings.toneVolume)
     }
 

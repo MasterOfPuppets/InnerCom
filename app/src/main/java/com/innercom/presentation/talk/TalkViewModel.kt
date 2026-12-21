@@ -46,6 +46,7 @@ data class TalkUiState(
     val error: TalkError? = null,
     val canTalkToTarget: Boolean = false,
     val canTalkToEveryone: Boolean = false,
+    val isInCall: Boolean = false,
 ) {
     val isChannelBusy: Boolean
         get() = incoming != null
@@ -117,6 +118,7 @@ class TalkViewModel(
         error = errorOf(talk, denied),
         canTalkToTarget = talk.canTalkToTarget,
         canTalkToEveryone = talk.canTalkToEveryone,
+        isInCall = talk.inCall,
     )
 
     private fun errorOf(talk: TalkState, denied: Boolean): TalkError? = when {

@@ -41,7 +41,7 @@ internal class DiscoverySession(
                 launch { serviceDiscovery.advertiseAndBrowse(local).collect(::onServiceEvent) }
                 launch { repeatEvery(settings.announceIntervalMillis, ::broadcastAnnounce) }
                 launch { repeatEvery(settings.heartbeatIntervalMillis, ::onHeartbeatTick) }
-                launch { localAudioState.muted.drop(1).collect(::onMuteChanged) }
+                launch { localAudioState.announcedMuted.drop(1).collect(::onMuteChanged) }
             }
         } finally {
             withContext(NonCancellable) { sayGoodbye() }
@@ -142,7 +142,7 @@ internal class DiscoverySession(
     }
 
     private fun ownAnnounce() =
-        Packet.Announce(ownId, local.identity.name, local.capabilities, local.port, localAudioState.muted.value)
+        Packet.Announce(ownId, local.identity.name, local.capabilities, local.port, localAudioState.isAnnouncedMuted)
 
     private fun publish() {
         directory.publish(registry.peers(now()))

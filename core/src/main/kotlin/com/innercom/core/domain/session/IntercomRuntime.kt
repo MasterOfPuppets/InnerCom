@@ -23,6 +23,7 @@ class IntercomRuntime(
     private val runIncomingTalkCues: RunIncomingTalkCuesUseCase,
     private val applyAudioOutput: ApplyAudioOutputUseCase,
     private val talkController: TalkController,
+    private val handleAudioInterruptions: HandleAudioInterruptionsUseCase,
     private val logger: Logger,
 ) {
 
@@ -39,6 +40,7 @@ class IntercomRuntime(
             launch { runIncomingTalkCues() }
             launch { applyAudioOutput() }
             launch { talkController.run() }
+            launch { handleAudioInterruptions() }
         }
         mutableRunning.value = true
     }

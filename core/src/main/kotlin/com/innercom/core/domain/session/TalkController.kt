@@ -3,6 +3,7 @@ package com.innercom.core.domain.session
 import com.innercom.core.domain.audio.AudioCodecException
 import com.innercom.core.domain.audio.AudioDeviceException
 import com.innercom.core.domain.audio.IncomingTalk
+import com.innercom.core.domain.audio.LocalAudioState
 import com.innercom.core.domain.audio.ObserveActiveTalkUseCase
 import com.innercom.core.domain.audio.TalkTarget
 import com.innercom.core.domain.audio.TalkTargetSelector
@@ -19,6 +20,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -36,16 +38,20 @@ data class TalkState(
     val isTransmitting: Boolean = false,
     val isTalkingToEveryone: Boolean = false,
     val failure: TalkFailure? = null,
+    val inCall: Boolean = false,
 ) {
     /** Half-duplex: nobody may start talking over a transmission being received. */
     val isChannelBusy: Boolean
         get() = incoming != null
 
     val canTalkToTarget: Boolean
-        get() = !isChannelBusy && target != null && !target.muted
+        get() = canTalk && target != null && !target.muted
 
     val canTalkToEveryone: Boolean
-        get() = !isChannelBusy && hasPeers
+        get() = canTalk && hasPeers
+
+    private val canTalk: Boolean
+        get() = !isChannelBusy && !inCall
 }
 
 /**
@@ -58,6 +64,7 @@ class TalkController(
     private val observePeers: ObservePeersUseCase,
     private val observeActiveTalk: ObserveActiveTalkUseCase,
     private val targetSelector: TalkTargetSelector,
+    private val localAudioState: LocalAudioState,
     private val logger: Logger,
 ) {
 
@@ -68,8 +75,9 @@ class TalkController(
 
     /** Keeps target, peers and incoming talk up to date; runs until cancelled. */
     suspend fun run() {
-        combine(observePeers(), targetSelector.selectedId, observeActiveTalk(), ::Triple)
-            .collect { (peers, _, talk) -> onChange(peers, talk) }
+        combine(observePeers(), targetSelector.selectedId, observeActiveTalk(), localAudioState.inCall) { peers, _, talk, inCall ->
+            onChange(peers, talk, inCall)
+        }.collect()
     }
 
     fun toggleTarget(peerId: DeviceId) {
@@ -97,7 +105,7 @@ class TalkController(
         transmission?.cancel()
     }
 
-    private fun onChange(peers: List<Peer>, talk: IncomingTalk?) {
+    private fun onChange(peers: List<Peer>, talk: IncomingTalk?, inCall: Boolean) {
         targetSelector.onPeersChanged(peers)
         if (talk?.isDirect == true) targetSelector.onDirectTalkReceived(talk.speakerId)
         mutableState.update {
@@ -106,6 +114,7 @@ class TalkController(
                 hasPeers = peers.any(Peer::canBeTalkedTo),
                 incoming = talk,
                 incomingSpeakerName = talk?.let { incoming -> peers.firstOrNull { p -> p.id == incoming.speakerId }?.name },
+                inCall = inCall,
             )
         }
     }

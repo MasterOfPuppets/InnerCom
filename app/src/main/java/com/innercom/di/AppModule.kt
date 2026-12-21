@@ -9,7 +9,10 @@ import com.innercom.core.domain.audio.ApplyAudioOutputUseCase
 import com.innercom.core.domain.audio.AudioOutputRepository
 import com.innercom.core.domain.audio.AudioOutputRouter
 import com.innercom.core.domain.audio.LocalAudioState
+import com.innercom.core.domain.audio.AudioInterruptions
+import com.innercom.core.domain.session.HandleAudioInterruptionsUseCase
 import com.innercom.core.domain.session.IntercomRuntime
+import com.innercom.data.audio.AndroidAudioInterruptions
 import com.innercom.core.domain.session.TalkController
 import com.innercom.service.IntercomLifecycle
 import com.innercom.service.IntercomSwitch
@@ -108,8 +111,10 @@ val domainModule = module {
     singleOf(::LocalAudioState)
     singleOf(::TalkTargetSelector)
     singleOf(::TalkFeedback)
-    single { TalkController(get(), get(), get(), get(), get(), get()) }
-    single { IntercomRuntime(get(), get(), get(), get(), get(), get(), get()) }
+    single { TalkController(get(), get(), get(), get(), get(), get(), get()) }
+    single<AudioInterruptions> { AndroidAudioInterruptions(androidContext(), get()) }
+    factoryOf(::HandleAudioInterruptionsUseCase)
+    single { IntercomRuntime(get(), get(), get(), get(), get(), get(), get(), get()) }
     single<PeerDiscoveryEngine> { DiscoveryEngine(get(), get(), get(), get(), get(), get()) }
     factory { DeviceNameGenerator() }
     factoryOf(::DeviceNameValidator)

@@ -110,7 +110,8 @@ never put in the mDNS `caps` TXT key (which only changes when the service is re-
 - **Half-duplex:** a receiver plays one transmission at a time; packets of other speakers are ignored
   until the current transmission ends. Repeated control packets of a finished transmission are ignored.
   A device does not play anything while it is transmitting itself.
-- **Mute:** a muted device ignores all incoming transmissions. When the user mutes or unmutes, the device
+- **Mute:** a muted device ignores all incoming transmissions. A device in a phone or VoIP call announces itself
+  as muted for the duration of the call. When the muted state changes, the device
   immediately sends `ANNOUNCE` by broadcast and by unicast to every known peer instead of waiting for the next
   periodic announce. Senders must not send `TALK_START`/`AUDIO`/`TALK_END` to peers announced as muted.
 - **Floor control (UI policy, not enforced by the protocol):** a device should not start a transmission while it

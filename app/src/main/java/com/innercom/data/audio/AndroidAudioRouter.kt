@@ -2,8 +2,10 @@ package com.innercom.data.audio
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.media.AudioAttributes
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
@@ -12,11 +14,18 @@ import androidx.annotation.RequiresApi
 import com.innercom.core.domain.audio.AudioOutput
 import com.innercom.core.domain.audio.AudioOutputRouter
 import com.innercom.core.logging.Logger
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Puts the device in communication mode while talk audio is in use, which is what allows the earpiece,
  * and routes it: a connected headset first, otherwise the user's choice. Users are reference-counted and
  * the mode lingers briefly after the last one, so back-to-back beeps and talks do not flap the routing.
+ * Also holds transient audio focus meanwhile, ducking other apps and reporting when one takes it away.
  */
 class AndroidAudioRouter(
     context: Context,
@@ -29,6 +38,25 @@ class AndroidAudioRouter(
     private var users = 0
     private var active = false
     private var preferred = AudioOutput.DEFAULT
+    private var focusLost = false
+
+    private val mutableOwnsCommunicationMode = MutableStateFlow(false)
+
+    /** Whether communication mode is ours, so it is not mistaken for another app's call. */
+    val ownsCommunicationMode: StateFlow<Boolean> = mutableOwnsCommunicationMode.asStateFlow()
+
+    private val mutableFocusLosses = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val focusLosses: SharedFlow<Unit> = mutableFocusLosses.asSharedFlow()
+
+    private val focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+        .setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build(),
+        )
+        .setOnAudioFocusChangeListener(::onFocusChange, handler)
+        .build()
 
     private val deactivateWhenIdle = Runnable {
         synchronized(lock) { if (users == 0 && active) deactivate() }
@@ -62,15 +90,42 @@ class AndroidAudioRouter(
     }
 
     private fun activate() {
-        audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
         active = true
+        focusLost = false
+        if (audioManager.requestAudioFocus(focusRequest) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) onFocusDenied()
+        if (isCallMode(audioManager.mode)) return
+        mutableOwnsCommunicationMode.value = true
+        audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
         applyRoute()
     }
 
+    /**
+     * After losing focus the communication mode may belong to the app that took it (e.g. a VoIP call), so it
+     * is left alone; it is reset only when it is still ours.
+     */
     private fun deactivate() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) audioManager.clearCommunicationDevice() else setSpeakerphone(false)
-        audioManager.mode = AudioManager.MODE_NORMAL
+        audioManager.abandonAudioFocusRequest(focusRequest)
+        if (mutableOwnsCommunicationMode.value) restoreNormalMode()
         active = false
+    }
+
+    private fun restoreNormalMode() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) audioManager.clearCommunicationDevice() else setSpeakerphone(false)
+        if (!focusLost && audioManager.mode == AudioManager.MODE_IN_COMMUNICATION) audioManager.mode = AudioManager.MODE_NORMAL
+        mutableOwnsCommunicationMode.value = false
+    }
+
+    private fun onFocusChange(change: Int) {
+        if (change != AudioManager.AUDIOFOCUS_LOSS && change != AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) return
+        logger.info(TAG, "Audio focus lost ($change)")
+        synchronized(lock) { focusLost = true }
+        mutableFocusLosses.tryEmit(Unit)
+    }
+
+    private fun onFocusDenied() {
+        logger.info(TAG, "Audio focus denied")
+        focusLost = true
+        mutableFocusLosses.tryEmit(Unit)
     }
 
     private fun applyRoute() {
@@ -112,18 +167,31 @@ class AndroidAudioRouter(
         }
     }
 
-    private companion object {
-        const val TAG = "AudioRouter"
-        const val LINGER_MILLIS = 2_000L
+    companion object {
+        private const val TAG = "AudioRouter"
+        private const val LINGER_MILLIS = 2_000L
 
         /** BLE headsets only exist on Android 12+; on older versions the value simply never matches. */
         @SuppressLint("InlinedApi")
-        val HEADSET_TYPES = setOf(
+        private val HEADSET_TYPES = setOf(
             AudioDeviceInfo.TYPE_WIRED_HEADSET,
             AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
             AudioDeviceInfo.TYPE_USB_HEADSET,
             AudioDeviceInfo.TYPE_BLE_HEADSET,
             AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
         )
+    
+
+        /** Modes the system or a calling app set for a call; newer ones simply never match on older versions. */
+        @SuppressLint("InlinedApi")
+        private val CALL_MODES = setOf(
+            AudioManager.MODE_RINGTONE,
+            AudioManager.MODE_IN_CALL,
+            AudioManager.MODE_CALL_SCREENING,
+            AudioManager.MODE_CALL_REDIRECT,
+            AudioManager.MODE_COMMUNICATION_REDIRECT,
+        )
+
+        fun isCallMode(mode: Int) = mode in CALL_MODES
     }
 }

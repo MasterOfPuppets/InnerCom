@@ -53,4 +53,6 @@
     <string name="intercom_switch">Intercom on</string>
     <string name="intercom_off_title">Intercom is off</string>
     <string name="intercom_off_message">Nobody can see or talk to this device. Turn it on to join the network again.</string>
+    <string name="talk_button_in_call">On a call</string>
+    <string name="talk_paused_in_call">Paused during the call</string>
 </resources>

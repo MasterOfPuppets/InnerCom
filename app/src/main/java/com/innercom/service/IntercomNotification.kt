@@ -61,6 +61,7 @@ class IntercomNotification(private val context: Context) {
         val target = talk.target
         val incoming = talk.incoming
         return when {
+            talk.inCall -> context.getString(R.string.talk_paused_in_call)
             talk.isTalkingToEveryone -> context.getString(R.string.notification_talking_to_everyone)
             talk.isTransmitting && target != null -> context.getString(R.string.notification_talking_to, target.name)
             incoming != null -> incomingText(talk.incomingSpeakerName, incoming.isDirect)

@@ -2,6 +2,8 @@ package com.innercom.presentation.talk
 
 import com.innercom.core.domain.audio.ApplyAudioOutputUseCase
 import com.innercom.core.domain.audio.AudioCapture
+import com.innercom.core.domain.audio.AudioInterruptions
+import com.innercom.core.domain.audio.SkipIncomingTalkUseCase
 import com.innercom.core.domain.audio.AudioOutput
 import com.innercom.core.domain.audio.AudioOutputRepository
 import com.innercom.core.domain.audio.AudioOutputRouter
@@ -30,6 +32,7 @@ import com.innercom.core.domain.discovery.ObservePeersUseCase
 import com.innercom.core.domain.discovery.PeerDiscoveryEngine
 import com.innercom.core.domain.discovery.RunPeerDiscoveryUseCase
 import com.innercom.core.domain.permission.LocalNetworkAccess
+import com.innercom.core.domain.session.HandleAudioInterruptionsUseCase
 import com.innercom.core.domain.session.IntercomRuntime
 import com.innercom.core.domain.session.TalkController
 import com.innercom.core.domain.discovery.PeerDirectory
@@ -92,6 +95,7 @@ class TalkViewModelTest {
     private val outputRepository = InMemoryAudioOutputRepository()
     private val router = RecordingRouter()
     private var permissionGrants = 0
+    private val interruptions = FakeInterruptions()
     private val alice = peer(2, "Alice")
     private val bob = peer(3, "Bob")
 
@@ -220,6 +224,35 @@ class TalkViewModelTest {
     }
 
     @Test
+    fun `a call stops the transmission and blocks talking until it ends`() {
+        directory.publish(listOf(alice))
+        val viewModel = createViewModel(capture = endlessCapture())
+        assertTrue(viewModel.onTalkPressed())
+
+        interruptions.callActive.value = true
+
+        assertTrue(viewModel.state.value.isInCall)
+        assertFalse(viewModel.state.value.isTransmitting)
+        assertFalse(viewModel.onTalkPressed())
+        assertTrue(localAudioState.isAnnouncedMuted)
+
+        interruptions.callActive.value = false
+
+        assertTrue(viewModel.onTalkPressed())
+    }
+
+    @Test
+    fun `losing audio focus stops the transmission`() {
+        directory.publish(listOf(alice))
+        val viewModel = createViewModel(capture = endlessCapture())
+        assertTrue(viewModel.onTalkPressed())
+
+        interruptions.focusLosses.tryEmit(Unit)
+
+        assertFalse(viewModel.state.value.isTransmitting)
+    }
+
+    @Test
     fun `granted microphone permission is forwarded so the service can start`() {
         createViewModel(capture = endlessCapture()).onMicrophonePermissionGranted()
 
@@ -262,6 +295,7 @@ class TalkViewModelTest {
             ObservePeersUseCase(directory),
             ObserveActiveTalkUseCase(receiver),
             TalkTargetSelector(),
+            localAudioState,
             RecordingLogger(),
         )
         IntercomRuntime(
@@ -271,6 +305,7 @@ class TalkViewModelTest {
             RunIncomingTalkCuesUseCase(receiver, feedback),
             ApplyAudioOutputUseCase(outputRepository, router),
             controller,
+            HandleAudioInterruptionsUseCase(interruptions, localAudioState, controller, SkipIncomingTalkUseCase(receiver), RecordingLogger()),
             RecordingLogger(),
         ).start()
         return TalkViewModel(
@@ -382,5 +417,10 @@ class TalkViewModelTest {
 
     private object IdleDiscoveryEngine : PeerDiscoveryEngine {
         override suspend fun run(identity: DeviceIdentity, settings: NetworkSettings) = awaitCancellation()
+    }
+
+    private class FakeInterruptions : AudioInterruptions {
+        override val callActive = MutableStateFlow(false)
+        override val focusLosses = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     }
 }
