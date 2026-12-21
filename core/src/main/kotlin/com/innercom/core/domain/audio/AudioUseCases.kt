@@ -1,12 +1,15 @@
 package com.innercom.core.domain.audio
 
+import com.innercom.core.domain.feedback.TalkFeedback
 import com.innercom.core.domain.identity.DeviceIdentityRepository
 import com.innercom.core.domain.settings.AudioSettingsRepository
 import com.innercom.core.domain.settings.NetworkSettingsRepository
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
 /** Transmits until cancelled. Throws AudioDeviceException when the microphone cannot be used. */
 class TransmitAudioUseCase(
@@ -15,10 +18,12 @@ class TransmitAudioUseCase(
     private val audioSettingsRepository: AudioSettingsRepository,
     private val transmitter: AudioTransmitter,
     private val localAudioState: LocalAudioState,
+    private val feedback: TalkFeedback,
 ) {
     suspend operator fun invoke(target: TalkTarget) {
         localAudioState.setTransmitting(true)
         try {
+            feedback.onOwnTalkStarting()
             transmitter.transmit(
                 senderId = identityRepository.observe().first().id,
                 target = target,
@@ -26,6 +31,7 @@ class TransmitAudioUseCase(
                 networkSettings = networkSettingsRepository.observe().first(),
             )
         } finally {
+            withContext(NonCancellable) { feedback.onOwnTalkFinished() }
             localAudioState.setTransmitting(false)
         }
     }
@@ -47,6 +53,14 @@ class RunAudioReceiverUseCase(
                 if (listening) receiver.run(identity.id, settings)
             }
     }
+}
+
+/** Beeps when incoming talks start and end; runs until cancelled. */
+class RunIncomingTalkCuesUseCase(
+    private val receiver: AudioReceiver,
+    private val feedback: TalkFeedback,
+) {
+    suspend operator fun invoke() = feedback.signalIncomingTalks(receiver.activeTalk)
 }
 
 class ObserveActiveTalkUseCase(

@@ -8,6 +8,12 @@ import com.innercom.core.domain.audio.AudioTransmitter
 import com.innercom.core.domain.audio.LocalAudioState
 import com.innercom.core.domain.audio.ObserveActiveTalkUseCase
 import com.innercom.core.domain.audio.ObserveMutedUseCase
+import com.innercom.core.domain.audio.RunIncomingTalkCuesUseCase
+import com.innercom.core.domain.feedback.FeedbackOutput
+import com.innercom.core.domain.feedback.TalkFeedback
+import com.innercom.core.domain.settings.FeedbackSettingsRepository
+import com.innercom.data.feedback.AndroidFeedbackOutput
+import com.innercom.data.settings.DataStoreFeedbackSettingsRepository
 import com.innercom.core.domain.audio.SetMutedUseCase
 import com.innercom.core.domain.audio.TalkTargetSelector
 import com.innercom.core.domain.audio.RunAudioReceiverUseCase
@@ -68,6 +74,8 @@ val dataModule = module {
     single<AudioCodecFactory> { OpusCodecFactory() }
     single<AudioCapture> { AndroidAudioCapture(androidContext(), get<AudioDispatchers>().capture, get()) }
     single<AudioPlayback> { AndroidAudioPlayback(get()) }
+    single<FeedbackSettingsRepository> { DataStoreFeedbackSettingsRepository(get(), get()) }
+    single<FeedbackOutput> { AndroidFeedbackOutput(androidContext(), get()) }
 }
 
 val domainModule = module {
@@ -75,6 +83,7 @@ val domainModule = module {
     singleOf(::PeerDirectory)
     singleOf(::LocalAudioState)
     singleOf(::TalkTargetSelector)
+    singleOf(::TalkFeedback)
     single<PeerDiscoveryEngine> { DiscoveryEngine(get(), get(), get(), get(), get(), get()) }
     factory { DeviceNameGenerator() }
     factoryOf(::DeviceNameValidator)
@@ -88,6 +97,7 @@ val domainModule = module {
     factoryOf(::TransmitAudioUseCase)
     factoryOf(::RunAudioReceiverUseCase)
     factoryOf(::ObserveActiveTalkUseCase)
+    factoryOf(::RunIncomingTalkCuesUseCase)
     factoryOf(::SetMutedUseCase)
     factoryOf(::ObserveMutedUseCase)
 }

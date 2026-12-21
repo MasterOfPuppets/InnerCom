@@ -14,6 +14,11 @@ import com.innercom.core.domain.audio.ObserveMutedUseCase
 import com.innercom.core.domain.audio.SetMutedUseCase
 import com.innercom.core.domain.audio.TalkTargetSelector
 import com.innercom.core.domain.audio.RunAudioReceiverUseCase
+import com.innercom.core.domain.audio.RunIncomingTalkCuesUseCase
+import com.innercom.core.domain.feedback.FeedbackOutput
+import com.innercom.core.domain.feedback.TalkFeedback
+import com.innercom.core.domain.settings.FeedbackSettings
+import com.innercom.core.domain.settings.FeedbackSettingsRepository
 import com.innercom.core.domain.audio.TransmitAudioUseCase
 import com.innercom.core.domain.discovery.ObservePeersUseCase
 import com.innercom.core.domain.discovery.PeerDirectory
@@ -214,9 +219,11 @@ class TalkViewModelTest {
         val audioSettings = DefaultAudioSettingsRepository()
         val receiver = AudioReceiver(transport, NoopCodecFactory(), NoopPlayback(), { 0L }, RecordingLogger(), dispatcher)
         val transmitter = AudioTransmitter(transport, NoopCodecFactory(), capture, directory, RecordingLogger(), dispatcher)
+        val feedback = TalkFeedback(DefaultFeedbackSettingsRepository(), localAudioState, SilentFeedbackOutput())
         return TalkViewModel(
-            TransmitAudioUseCase(identity, DefaultNetworkSettingsRepository(), audioSettings, transmitter, localAudioState),
+            TransmitAudioUseCase(identity, DefaultNetworkSettingsRepository(), audioSettings, transmitter, localAudioState, feedback),
             RunAudioReceiverUseCase(identity, audioSettings, localAudioState, receiver),
+            RunIncomingTalkCuesUseCase(receiver, feedback),
             ObserveActiveTalkUseCase(receiver),
             ObservePeersUseCase(directory),
             ObserveMutedUseCase(localAudioState),
@@ -291,5 +298,15 @@ class TalkViewModelTest {
     private class DefaultAudioSettingsRepository : AudioSettingsRepository {
         override fun observe(): Flow<AudioSettings> = flowOf(AudioSettings())
         override suspend fun update(settings: AudioSettings) = Unit
+    }
+
+    private class DefaultFeedbackSettingsRepository : FeedbackSettingsRepository {
+        override fun observe(): Flow<FeedbackSettings> = flowOf(FeedbackSettings())
+        override suspend fun update(settings: FeedbackSettings) = Unit
+    }
+
+    private class SilentFeedbackOutput : FeedbackOutput {
+        override suspend fun playTone(pcm: ShortArray, volume: Float) = Unit
+        override fun vibrate() = Unit
     }
 }

@@ -8,6 +8,7 @@ import com.innercom.core.domain.audio.IncomingTalk
 import com.innercom.core.domain.audio.ObserveActiveTalkUseCase
 import com.innercom.core.domain.audio.ObserveMutedUseCase
 import com.innercom.core.domain.audio.RunAudioReceiverUseCase
+import com.innercom.core.domain.audio.RunIncomingTalkCuesUseCase
 import com.innercom.core.domain.audio.SetMutedUseCase
 import com.innercom.core.domain.audio.TalkTarget
 import com.innercom.core.domain.audio.TalkTargetSelector
@@ -66,6 +67,7 @@ data class TalkUiState(
 class TalkViewModel(
     private val transmitAudio: TransmitAudioUseCase,
     private val runAudioReceiver: RunAudioReceiverUseCase,
+    private val runIncomingTalkCues: RunIncomingTalkCuesUseCase,
     private val observeActiveTalk: ObserveActiveTalkUseCase,
     private val observePeers: ObservePeersUseCase,
     private val observeMuted: ObserveMutedUseCase,
@@ -81,6 +83,7 @@ class TalkViewModel(
 
     init {
         viewModelScope.launch { runAudioReceiver() }
+        viewModelScope.launch { runIncomingTalkCues() }
         viewModelScope.launch { collectTargetAndPeers() }
         viewModelScope.launch { collectActiveTalk() }
         viewModelScope.launch { collectMuted() }
