@@ -22,11 +22,22 @@
     <string name="peer_status_online">Online</string>
     <string name="peer_status_unreachable">Unreachable</string>
     <string name="peer_status_incompatible">Update required</string>
+    <string name="peer_status_muted">Muted</string>
 
     <string name="talk_button_idle">Hold to talk</string>
     <string name="talk_button_transmitting">Talking…</string>
+    <string name="talk_button_busy">Channel busy</string>
     <string name="talk_receiving_from">%1$s is talking</string>
+    <string name="talk_receiving_direct_from">%1$s is talking to you</string>
     <string name="talk_receiving_unknown">Someone is talking</string>
     <string name="talk_error_permission">Microphone permission is required to talk</string>
     <string name="talk_error_microphone">Could not use the microphone</string>
+    <string name="talk_mute">Mute</string>
+    <string name="talk_muted">Muted</string>
+    <string name="talk_target">To: %1$s</string>
+    <string name="talk_target_everyone">To: everyone</string>
+    <string name="talk_target_muted">%1$s has muted InnerCom</string>
+    <string name="talk_target_choose">Tap a device to choose who to talk to</string>
+    <string name="talk_target_nobody">No one to talk to yet</string>
+    <string name="talk_slide_up_hint">Slide up while holding to talk to everyone</string>
 </resources>

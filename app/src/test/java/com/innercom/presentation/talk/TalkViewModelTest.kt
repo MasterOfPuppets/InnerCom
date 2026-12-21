@@ -8,7 +8,11 @@ import com.innercom.core.domain.audio.AudioEncoder
 import com.innercom.core.domain.audio.AudioPlayback
 import com.innercom.core.domain.audio.AudioReceiver
 import com.innercom.core.domain.audio.AudioTransmitter
-import com.innercom.core.domain.audio.ObserveActiveSpeakerUseCase
+import com.innercom.core.domain.audio.LocalAudioState
+import com.innercom.core.domain.audio.ObserveActiveTalkUseCase
+import com.innercom.core.domain.audio.ObserveMutedUseCase
+import com.innercom.core.domain.audio.SetMutedUseCase
+import com.innercom.core.domain.audio.TalkTargetSelector
 import com.innercom.core.domain.audio.RunAudioReceiverUseCase
 import com.innercom.core.domain.audio.TransmitAudioUseCase
 import com.innercom.core.domain.discovery.ObservePeersUseCase
@@ -16,7 +20,10 @@ import com.innercom.core.domain.discovery.PeerDirectory
 import com.innercom.core.domain.identity.DeviceIdentityRepository
 import com.innercom.core.domain.model.DeviceId
 import com.innercom.core.domain.model.DeviceIdentity
+import com.innercom.core.domain.model.Peer
 import com.innercom.core.domain.model.PeerAddress
+import com.innercom.core.domain.model.PeerCapabilities
+import com.innercom.core.domain.model.PeerStatus
 import com.innercom.core.domain.settings.AudioSettings
 import com.innercom.core.domain.settings.AudioSettingsRepository
 import com.innercom.core.domain.settings.NetworkSettings
@@ -24,12 +31,13 @@ import com.innercom.core.domain.settings.NetworkSettingsRepository
 import com.innercom.core.domain.transport.PacketTransport
 import com.innercom.core.domain.transport.ReceivedPacket
 import com.innercom.core.protocol.Packet
+import com.innercom.core.protocol.TalkScope
 import com.innercom.data.RecordingLogger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -42,6 +50,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import kotlin.random.Random
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TalkViewModelTest {
@@ -58,20 +67,128 @@ class TalkViewModelTest {
         Dispatchers.resetMain()
     }
 
+    private val directory = PeerDirectory()
+    private val transport = IdleTransport()
+    private val localAudioState = LocalAudioState()
+    private val alice = peer(2, "Alice")
+    private val bob = peer(3, "Bob")
+
     @Test
-    fun `pressing transmits until released`() {
+    fun `nothing to talk to without peers`() {
         val viewModel = createViewModel(capture = endlessCapture())
 
-        viewModel.onTalkPressed()
+        assertFalse(viewModel.onTalkPressed())
+        assertFalse(viewModel.onTalkToEveryone())
+        assertFalse(viewModel.state.value.isTransmitting)
+    }
+
+    @Test
+    fun `single peer is the implicit target and pressing transmits until released`() {
+        directory.publish(listOf(alice))
+        val viewModel = createViewModel(capture = endlessCapture())
+
+        assertEquals(alice.id, viewModel.state.value.target?.id)
+        assertTrue(viewModel.onTalkPressed())
         assertTrue(viewModel.state.value.isTransmitting)
+        assertTrue(localAudioState.transmitting.value)
 
         viewModel.onTalkReleased()
         assertFalse(viewModel.state.value.isTransmitting)
+        assertFalse(localAudioState.transmitting.value)
         assertNull(viewModel.state.value.error)
     }
 
     @Test
+    fun `with several peers a tap chooses the target and a second tap clears it`() {
+        directory.publish(listOf(alice, bob))
+        val viewModel = createViewModel(capture = endlessCapture())
+        assertNull(viewModel.state.value.target)
+        assertFalse(viewModel.onTalkPressed())
+
+        viewModel.onPeerClick(bob.id)
+        assertEquals(bob.id, viewModel.state.value.target?.id)
+
+        viewModel.onPeerClick(bob.id)
+        assertNull(viewModel.state.value.target)
+    }
+
+    @Test
+    fun `selected peer that disappears is forgotten`() {
+        directory.publish(listOf(alice, bob, peer(4, "Carol")))
+        val viewModel = createViewModel(capture = endlessCapture())
+        viewModel.onPeerClick(bob.id)
+
+        directory.publish(listOf(alice, peer(4, "Carol")))
+        directory.publish(listOf(alice, bob, peer(4, "Carol")))
+
+        assertNull(viewModel.state.value.target)
+    }
+
+    @Test
+    fun `sliding to everyone switches a running direct talk`() {
+        directory.publish(listOf(alice))
+        val viewModel = createViewModel(capture = endlessCapture())
+        viewModel.onTalkPressed()
+
+        assertTrue(viewModel.onTalkToEveryone())
+
+        assertTrue(viewModel.state.value.isTransmitting)
+        assertTrue(viewModel.state.value.isTalkingToEveryone)
+        viewModel.onTalkReleased()
+        assertFalse(viewModel.state.value.isTransmitting)
+        assertFalse(viewModel.state.value.isTalkingToEveryone)
+    }
+
+    @Test
+    fun `everyone works without a selected target`() {
+        directory.publish(listOf(alice, bob))
+        val viewModel = createViewModel(capture = endlessCapture())
+
+        assertTrue(viewModel.onTalkToEveryone())
+
+        assertTrue(viewModel.state.value.isTalkingToEveryone)
+    }
+
+    @Test
+    fun `muted target cannot be talked to`() {
+        directory.publish(listOf(alice.copy(muted = true)))
+        val viewModel = createViewModel(capture = endlessCapture())
+
+        assertTrue(viewModel.state.value.target?.muted == true)
+        assertFalse(viewModel.onTalkPressed())
+    }
+
+    @Test
+    fun `incoming direct talk blocks talking and selects the speaker`() {
+        directory.publish(listOf(alice, bob))
+        val viewModel = createViewModel(capture = endlessCapture())
+
+        transport.deliver(Packet.TalkStart(bob.id, 9, TalkScope.DIRECT))
+
+        val state = viewModel.state.value
+        assertEquals(IncomingTalkUi("Bob", isDirect = true), state.incoming)
+        assertEquals(bob.id, state.target?.id)
+        assertFalse(viewModel.onTalkPressed())
+        assertFalse(viewModel.onTalkToEveryone())
+    }
+
+    @Test
+    fun `muting stops listening so incoming talk no longer blocks`() {
+        directory.publish(listOf(alice))
+        val viewModel = createViewModel(capture = endlessCapture())
+
+        viewModel.onMuteToggle()
+        transport.deliver(Packet.TalkStart(alice.id, 9, TalkScope.GENERAL))
+
+        assertTrue(viewModel.state.value.isMuted)
+        assertTrue(localAudioState.muted.value)
+        assertNull(viewModel.state.value.incoming)
+        assertTrue(viewModel.onTalkPressed())
+    }
+
+    @Test
     fun `microphone failure is reported and stops transmitting`() {
+        directory.publish(listOf(alice))
         val viewModel = createViewModel(capture = failingCapture())
 
         viewModel.onTalkPressed()
@@ -81,40 +198,41 @@ class TalkViewModelTest {
     }
 
     @Test
-    fun `denied permission is reported`() {
+    fun `denied permission is reported and a new press clears it`() {
+        directory.publish(listOf(alice))
         val viewModel = createViewModel(capture = endlessCapture())
 
         viewModel.onMicrophonePermissionDenied()
-
         assertEquals(TalkError.MICROPHONE_PERMISSION_DENIED, viewModel.state.value.error)
-    }
-
-    @Test
-    fun `new press clears a previous error`() {
-        val viewModel = createViewModel(capture = endlessCapture())
-        viewModel.onMicrophonePermissionDenied()
 
         viewModel.onTalkPressed()
-
         assertNull(viewModel.state.value.error)
     }
 
     private fun createViewModel(capture: AudioCapture): TalkViewModel {
-        val transport = IdleTransport()
         val identity = FixedIdentityRepository()
         val audioSettings = DefaultAudioSettingsRepository()
-        val directory = PeerDirectory()
         val receiver = AudioReceiver(transport, NoopCodecFactory(), NoopPlayback(), { 0L }, RecordingLogger(), dispatcher)
-        val transmitter = AudioTransmitter(transport, NoopCodecFactory(), capture, directory, dispatcher)
+        val transmitter = AudioTransmitter(transport, NoopCodecFactory(), capture, directory, RecordingLogger(), dispatcher)
         return TalkViewModel(
-            TransmitAudioUseCase(identity, DefaultNetworkSettingsRepository(), audioSettings, transmitter),
-            RunAudioReceiverUseCase(identity, audioSettings, receiver),
-            ObserveActiveSpeakerUseCase(receiver),
+            TransmitAudioUseCase(identity, DefaultNetworkSettingsRepository(), audioSettings, transmitter, localAudioState),
+            RunAudioReceiverUseCase(identity, audioSettings, localAudioState, receiver),
+            ObserveActiveTalkUseCase(receiver),
             ObservePeersUseCase(directory),
+            ObserveMutedUseCase(localAudioState),
+            SetMutedUseCase(localAudioState),
+            TalkTargetSelector(),
             RecordingLogger(),
         )
     }
 
+    private fun peer(seed: Int, name: String) = Peer(
+        id = DeviceId.random(Random(seed)),
+        name = name,
+        capabilities = PeerCapabilities.FULL,
+        address = PeerAddress("10.0.0.$seed", 47820),
+        status = PeerStatus.REACHABLE,
+    )
     private fun endlessCapture() = object : AudioCapture {
         override fun frames(): Flow<ShortArray> = flow { awaitCancellation() }
     }
@@ -124,8 +242,14 @@ class TalkViewModelTest {
     }
 
     private class IdleTransport : PacketTransport {
+        private val packets = MutableSharedFlow<ReceivedPacket>(extraBufferCapacity = 16)
+
+        fun deliver(packet: Packet) {
+            packets.tryEmit(ReceivedPacket(packet, PeerAddress("10.0.0.9", 47820)))
+        }
+
         override suspend fun open(preferredPort: Int) = preferredPort
-        override fun incoming(): Flow<ReceivedPacket> = emptyFlow()
+        override fun incoming(): Flow<ReceivedPacket> = packets
         override suspend fun send(packet: Packet, to: PeerAddress) = true
         override suspend fun broadcast(packet: Packet, port: Int) = true
         override fun close() = Unit
@@ -149,6 +273,7 @@ class TalkViewModelTest {
         override fun start() = Unit
         override suspend fun write(pcm: ShortArray) = Unit
         override fun stop() = Unit
+        override fun abort() = Unit
         override fun close() = Unit
     }
 

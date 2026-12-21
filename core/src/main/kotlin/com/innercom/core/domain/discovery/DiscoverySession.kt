@@ -1,5 +1,6 @@
 package com.innercom.core.domain.discovery
 
+import com.innercom.core.domain.audio.LocalAudioState
 import com.innercom.core.domain.model.PeerAddress
 import com.innercom.core.domain.settings.NetworkSettings
 import com.innercom.core.domain.time.Clock
@@ -11,6 +12,7 @@ import com.innercom.core.protocol.ProtocolSpec
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -18,6 +20,7 @@ import kotlinx.coroutines.launch
 internal class DiscoverySession(
     private val local: LocalService,
     private val settings: NetworkSettings,
+    private val localAudioState: LocalAudioState,
     private val transport: PacketTransport,
     private val serviceDiscovery: ServiceDiscovery,
     private val directory: PeerDirectory,
@@ -27,13 +30,13 @@ internal class DiscoverySession(
 
     private val registry = PeerRegistry(settings.peerTimeoutMillis)
     private val ownId = local.identity.id
-    private val ownAnnounce = Packet.Announce(ownId, local.identity.name, local.capabilities, local.port)
 
     suspend fun run() = coroutineScope {
         launch { transport.incoming().collect(::onReceived) }
         launch { serviceDiscovery.advertiseAndBrowse(local).collect(::onServiceEvent) }
         launch { repeatEvery(settings.announceIntervalMillis, ::broadcastAnnounce) }
         launch { repeatEvery(settings.heartbeatIntervalMillis, ::onHeartbeatTick) }
+        launch { localAudioState.muted.drop(1).collect(::onMuteChanged) }
     }
 
     private suspend fun onReceived(received: ReceivedPacket) {
@@ -48,8 +51,15 @@ internal class DiscoverySession(
 
     private suspend fun onAnnounce(announce: Packet.Announce, from: PeerAddress) {
         val isNewPeer = !registry.knows(announce.senderId)
+        logMuteChange(announce, isNewPeer)
         registry.onAnnounce(announce, from.host, now())
         if (isNewPeer) sendAnnounce(PeerAddress(from.host, announce.port))
+    }
+
+    private fun logMuteChange(announce: Packet.Announce, isNewPeer: Boolean) {
+        if (isNewPeer || registry.isMuted(announce.senderId) != announce.muted) {
+            logger.info(TAG, "Peer ${announce.deviceName} (${announce.senderId}) muted=${announce.muted}")
+        }
     }
 
     private suspend fun onServiceEvent(event: ServiceEvent) {
@@ -68,8 +78,21 @@ internal class DiscoverySession(
         if (isNewPeer && sighting.protocolVersion == ProtocolSpec.VERSION) sendAnnounce(sighting.address)
     }
 
+    /**
+     * Peers learn about a mute change right away instead of at the next periodic announce. Repeated like
+     * TALK_START: a lost unmute would leave a peer believing we are muted, so it would send us nothing.
+     */
+    private suspend fun onMuteChanged(muted: Boolean) {
+        val addresses = registry.compatibleAddresses()
+        logger.info(TAG, "Announcing muted=$muted to ${addresses.size} peers")
+        repeat(settings.controlPacketRepetitions) {
+            broadcastAnnounce()
+            addresses.forEach { sendAnnounce(it) }
+        }
+    }
+
     private suspend fun broadcastAnnounce() {
-        if (!transport.broadcast(ownAnnounce, settings.port)) {
+        if (!transport.broadcast(ownAnnounce(), settings.port)) {
             logger.warn(TAG, "Broadcast announce failed")
         }
     }
@@ -82,12 +105,15 @@ internal class DiscoverySession(
     }
 
     private suspend fun sendAnnounce(to: PeerAddress) {
-        send(ownAnnounce, to)
+        send(ownAnnounce(), to)
     }
 
     private suspend fun send(packet: Packet, to: PeerAddress) {
         if (!transport.send(packet, to)) logger.debug(TAG, "Failed to send ${packet::class.simpleName} to $to")
     }
+
+    private fun ownAnnounce() =
+        Packet.Announce(ownId, local.identity.name, local.capabilities, local.port, localAudioState.muted.value)
 
     private fun publish() {
         directory.publish(registry.peers(now()))

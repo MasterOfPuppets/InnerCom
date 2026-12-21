@@ -27,8 +27,9 @@ class AudioTransmitterTest {
     private val incompatible = peer(4, PeerStatus.INCOMPATIBLE)
     private val tv = peer(5, PeerStatus.REACHABLE, PeerCapabilities.RECEIVE_ONLY)
     private val mute = peer(6, PeerStatus.REACHABLE, PeerCapabilities(canTransmit = true, canReceive = false))
+    private val muted = peer(7, PeerStatus.REACHABLE).copy(muted = true)
     private val transport = RecordingTransport()
-    private val directory = PeerDirectory().apply { publish(listOf(listener, otherListener, incompatible, tv, mute)) }
+    private val directory = PeerDirectory().apply { publish(listOf(listener, otherListener, incompatible, tv, mute, muted)) }
 
     @Test
     fun `general talk reaches every compatible receiver`() = runTest {
@@ -78,6 +79,7 @@ class AudioTransmitterTest {
             codecFactory = FakeCodecFactory(),
             capture = FakeCapture(listOf(10, 11, 12)),
             directory = directory,
+            logger = SilentLogger,
             dispatcher = UnconfinedTestDispatcher(testScheduler),
         ).transmit(senderId, target, AudioSettings(), NetworkSettings())
     }

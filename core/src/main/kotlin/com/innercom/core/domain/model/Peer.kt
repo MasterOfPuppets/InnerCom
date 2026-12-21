@@ -26,4 +26,9 @@ data class Peer(
     val capabilities: PeerCapabilities,
     val address: PeerAddress,
     val status: PeerStatus,
-)
+    val muted: Boolean = false,
+) {
+    /** Whether it can be chosen as a talk target; a muted peer still can (the UI explains it won't hear). */
+    val canBeTalkedTo: Boolean
+        get() = (status == PeerStatus.REACHABLE || status == PeerStatus.CONNECTING) && capabilities.canReceive
+}

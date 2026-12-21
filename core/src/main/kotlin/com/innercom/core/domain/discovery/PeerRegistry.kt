@@ -20,6 +20,8 @@ class PeerRegistry(
 
     fun knows(id: DeviceId): Boolean = id in entries
 
+    fun isMuted(id: DeviceId): Boolean = entries[id]?.muted ?: false
+
     fun onServiceFound(sighting: PeerSighting, nowMillis: Long) {
         val existing = entries[sighting.id]
         entries[sighting.id] = existing?.copy(inServiceDiscovery = true, protocolVersion = sighting.protocolVersion)
@@ -36,6 +38,7 @@ class PeerRegistry(
         entries[announce.senderId] = base.copy(
             name = announce.deviceName,
             capabilities = announce.capabilities,
+            muted = announce.muted,
             address = PeerAddress(host, announce.port),
             protocolVersion = ProtocolSpec.VERSION,
             lastPacketMillis = nowMillis,
@@ -83,13 +86,14 @@ class PeerRegistry(
         val id: DeviceId,
         val name: String,
         val capabilities: PeerCapabilities,
+        val muted: Boolean = false,
         val address: PeerAddress,
         val protocolVersion: Int,
         val inServiceDiscovery: Boolean,
         val firstSeenMillis: Long,
         val lastPacketMillis: Long?,
     ) {
-        fun toPeer(status: PeerStatus) = Peer(id, name, capabilities, address, status)
+        fun toPeer(status: PeerStatus) = Peer(id, name, capabilities, address, status, muted)
 
         companion object {
             fun fromSighting(sighting: PeerSighting, nowMillis: Long) = PeerEntry(

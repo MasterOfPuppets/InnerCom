@@ -19,11 +19,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.innercom.R
+import com.innercom.core.domain.model.DeviceId
 import com.innercom.core.domain.model.Peer
 import com.innercom.core.domain.model.PeerStatus
 
 @Composable
-fun PeerList(peers: List<Peer>, modifier: Modifier = Modifier) {
+fun PeerList(
+    peers: List<Peer>,
+    selectedPeerId: DeviceId?,
+    onPeerClick: (DeviceId) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = stringResource(R.string.peers_title),
@@ -38,7 +44,9 @@ fun PeerList(peers: List<Peer>, modifier: Modifier = Modifier) {
             return@Column
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(peers, key = { it.id.toString() }) { PeerRow(it) }
+            items(peers, key = { it.id.toString() }) { peer ->
+                PeerRow(peer, isSelected = peer.id == selectedPeerId, onClick = { onPeerClick(peer.id) })
+            }
         }
     }
 }
@@ -61,8 +69,13 @@ fun IsolationWarning() {
 }
 
 @Composable
-private fun PeerRow(peer: Peer) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+private fun PeerRow(peer: Peer, isSelected: Boolean, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        enabled = peer.canBeTalkedTo,
+        modifier = Modifier.fillMaxWidth(),
+        colors = if (isSelected) selectedCardColors() else CardDefaults.cardColors(),
+    ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -73,13 +86,23 @@ private fun PeerRow(peer: Peer) {
                 modifier = Modifier.weight(1f),
             )
             Text(
-                text = stringResource(labelFor(peer.status)),
+                text = stringResource(labelFor(peer)),
                 style = MaterialTheme.typography.labelMedium,
                 color = colorFor(peer.status),
             )
         }
     }
 }
+
+@Composable
+private fun selectedCardColors() = CardDefaults.cardColors(
+    containerColor = MaterialTheme.colorScheme.primaryContainer,
+    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+)
+
+@StringRes
+private fun labelFor(peer: Peer): Int =
+    if (peer.muted && peer.status == PeerStatus.REACHABLE) R.string.peer_status_muted else labelFor(peer.status)
 
 @StringRes
 private fun labelFor(status: PeerStatus): Int = when (status) {

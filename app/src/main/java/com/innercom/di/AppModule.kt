@@ -5,7 +5,11 @@ import com.innercom.core.domain.audio.AudioCodecFactory
 import com.innercom.core.domain.audio.AudioPlayback
 import com.innercom.core.domain.audio.AudioReceiver
 import com.innercom.core.domain.audio.AudioTransmitter
-import com.innercom.core.domain.audio.ObserveActiveSpeakerUseCase
+import com.innercom.core.domain.audio.LocalAudioState
+import com.innercom.core.domain.audio.ObserveActiveTalkUseCase
+import com.innercom.core.domain.audio.ObserveMutedUseCase
+import com.innercom.core.domain.audio.SetMutedUseCase
+import com.innercom.core.domain.audio.TalkTargetSelector
 import com.innercom.core.domain.audio.RunAudioReceiverUseCase
 import com.innercom.core.domain.audio.TransmitAudioUseCase
 import com.innercom.core.domain.settings.AudioSettingsRepository
@@ -69,7 +73,9 @@ val dataModule = module {
 val domainModule = module {
     single<Clock> { MonotonicClock }
     singleOf(::PeerDirectory)
-    single<PeerDiscoveryEngine> { DiscoveryEngine(get(), get(), get(), get(), get()) }
+    singleOf(::LocalAudioState)
+    singleOf(::TalkTargetSelector)
+    single<PeerDiscoveryEngine> { DiscoveryEngine(get(), get(), get(), get(), get(), get()) }
     factory { DeviceNameGenerator() }
     factoryOf(::DeviceNameValidator)
     factoryOf(::InitializeDeviceIdentityUseCase)
@@ -77,11 +83,13 @@ val domainModule = module {
     factoryOf(::RenameDeviceUseCase)
     factoryOf(::RunPeerDiscoveryUseCase)
     factoryOf(::ObservePeersUseCase)
-    single { AudioTransmitter(get(), get(), get(), get(), get<AudioDispatchers>().capture) }
+    single { AudioTransmitter(get(), get(), get(), get(), get(), get<AudioDispatchers>().capture) }
     single { AudioReceiver(get(), get(), get(), get(), get(), get<AudioDispatchers>().playback) }
     factoryOf(::TransmitAudioUseCase)
     factoryOf(::RunAudioReceiverUseCase)
-    factoryOf(::ObserveActiveSpeakerUseCase)
+    factoryOf(::ObserveActiveTalkUseCase)
+    factoryOf(::SetMutedUseCase)
+    factoryOf(::ObserveMutedUseCase)
 }
 
 val presentationModule = module {

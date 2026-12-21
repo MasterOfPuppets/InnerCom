@@ -26,8 +26,10 @@ class AudioReceiver(
     private val dispatcher: CoroutineDispatcher,
 ) {
 
-    private val mutableActiveSpeaker = MutableStateFlow<DeviceId?>(null)
-    val activeSpeaker: StateFlow<DeviceId?> = mutableActiveSpeaker.asStateFlow()
+    private val mutableActiveTalk = MutableStateFlow<IncomingTalk?>(null)
+    val activeTalk: StateFlow<IncomingTalk?> = mutableActiveTalk.asStateFlow()
+
+    private val history = TalkHistory()
 
     /** Runs until cancelled. Packets are collected outside the audio thread so playout never blocks reception. */
     suspend fun run(ownId: DeviceId, settings: AudioSettings) = coroutineScope {
@@ -37,11 +39,24 @@ class AudioReceiver(
                 if (isTalkPacket(received.packet) && received.packet.senderId != ownId) inbox.send(received.packet)
             }
         }
+        logger.info(TAG, "Receiver started")
+        try {
+            receive(inbox, settings)
+        } finally {
+            logger.info(TAG, "Receiver stopped")
+        }
+    }
+
+    private suspend fun receive(inbox: Channel<Packet>, settings: AudioSettings) {
         withContext(dispatcher) {
-            PlayoutLoop(inbox, settings, codecFactory, playback, clock, logger, mutableActiveSpeaker).run()
+            PlayoutLoop(inbox, settings, codecFactory, playback, clock, logger, mutableActiveTalk, history).run()
         }
     }
 
     private fun isTalkPacket(packet: Packet) =
         packet is Packet.TalkStart || packet is Packet.Audio || packet is Packet.TalkEnd
+
+    private companion object {
+        const val TAG = "AudioReceiver"
+    }
 }

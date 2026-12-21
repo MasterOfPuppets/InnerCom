@@ -18,6 +18,9 @@ object ProtocolSpec {
     const val TXT_KEY_DEVICE_ID = "id"
     const val TXT_KEY_PROTOCOL_VERSION = "v"
     const val TXT_KEY_CAPABILITIES = "caps"
+
+    /** Bit of the ANNOUNCE caps byte reserved for runtime presence rather than capabilities. */
+    const val ANNOUNCE_MUTED_BIT = 0b100
 }
 
 /** Fixed audio format so every platform can interoperate without negotiation. */

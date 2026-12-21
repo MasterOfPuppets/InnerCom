@@ -33,13 +33,34 @@ class JitterBufferTest {
     }
 
     @Test
-    fun `underrun yields missing without next frame and keeps time moving`() {
+    fun `underrun waits so frames delayed by the network still play`() {
         buffer.push(0, frame(0))
         buffer.pop()
 
-        assertNull((buffer.pop() as PlayoutFrame.Missing).nextFrame)
+        assertEquals(PlayoutFrame.Empty, buffer.pop())
+        assertEquals(PlayoutFrame.Empty, buffer.pop())
+        assertTrue(buffer.push(1, frame(1)))
+        assertEquals(1, (buffer.pop() as PlayoutFrame.Available).opusFrame[0].toInt())
+    }
+
+    @Test
+    fun `gap is skipped once a later frame proves it lost`() {
+        buffer.push(0, frame(0))
+        buffer.pop()
+        buffer.push(2, frame(2))
+
+        assertTrue(buffer.pop() is PlayoutFrame.Missing)
         assertFalse(buffer.push(1, frame(1)))
-        assertTrue(buffer.push(2, frame(2)))
+        assertTrue(buffer.pop() is PlayoutFrame.Available)
+    }
+
+    @Test
+    fun `excess latency is cut by dropping the oldest frames`() {
+        val small = JitterBuffer(maxBufferedFrames = 3)
+        (0..5).forEach { small.push(it, frame(it)) }
+
+        assertEquals(3, (small.pop() as PlayoutFrame.Available).opusFrame[0].toInt())
+        assertEquals(3, small.droppedForLatency)
     }
 
     @Test

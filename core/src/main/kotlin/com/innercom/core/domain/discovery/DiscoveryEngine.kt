@@ -1,5 +1,6 @@
 package com.innercom.core.domain.discovery
 
+import com.innercom.core.domain.audio.LocalAudioState
 import com.innercom.core.domain.model.DeviceIdentity
 import com.innercom.core.domain.model.PeerCapabilities
 import com.innercom.core.domain.settings.NetworkSettings
@@ -21,6 +22,7 @@ class DiscoveryEngine(
     private val directory: PeerDirectory,
     private val clock: Clock,
     private val logger: Logger,
+    private val localAudioState: LocalAudioState,
     private val localCapabilities: PeerCapabilities = PeerCapabilities.FULL,
     /** Single-threaded so the session and its PeerRegistry need no locking. */
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
@@ -43,6 +45,7 @@ class DiscoveryEngine(
     private fun createSession(identity: DeviceIdentity, settings: NetworkSettings, port: Int) = DiscoverySession(
         local = LocalService(identity, port, localCapabilities),
         settings = settings,
+        localAudioState = localAudioState,
         transport = transport,
         serviceDiscovery = serviceDiscovery,
         directory = directory,

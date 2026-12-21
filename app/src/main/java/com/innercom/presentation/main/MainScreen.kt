@@ -21,13 +21,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.innercom.R
+import com.innercom.core.domain.model.DeviceId
 import com.innercom.presentation.talk.TalkPanel
+import com.innercom.presentation.talk.TalkViewModel
 import com.innercom.presentation.theme.InnerComTheme
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
-fun MainScreen(viewModel: MainViewModel = koinViewModel()) {
+fun MainScreen(viewModel: MainViewModel = koinViewModel(), talkViewModel: TalkViewModel = koinViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val talkState by talkViewModel.state.collectAsStateWithLifecycle()
     LifecycleResumeEffect(Unit) {
         viewModel.onLocalNetworkPermissionChanged()
         onPauseOrDispose { }
@@ -41,7 +44,8 @@ fun MainScreen(viewModel: MainViewModel = koinViewModel()) {
             onConfirm = viewModel::onRenameConfirm,
             onDismiss = viewModel::onRenameDismiss,
         ),
-        talkPanel = { TalkPanel() },
+        selection = PeerSelection(talkState.target?.id, talkViewModel::onPeerClick),
+        talkPanel = { TalkPanel(viewModel = talkViewModel) },
         permissionCard = { LocalNetworkPermissionCard(onResult = viewModel::onLocalNetworkPermissionChanged) },
     )
 }
@@ -50,6 +54,7 @@ fun MainScreen(viewModel: MainViewModel = koinViewModel()) {
 private fun MainContent(
     state: MainUiState,
     actions: NameActions,
+    selection: PeerSelection = PeerSelection(null) {},
     talkPanel: @Composable () -> Unit = {},
     permissionCard: @Composable () -> Unit = {},
 ) {
@@ -68,7 +73,12 @@ private fun MainContent(
             state.deviceName?.let { DeviceNameCard(it, actions.onRenameClick) }
             if (state.needsLocalNetworkPermission) permissionCard()
             if (state.showIsolationWarning) IsolationWarning()
-            PeerList(peers = state.peers, modifier = Modifier.weight(1f))
+            PeerList(
+                peers = state.peers,
+                selectedPeerId = selection.selectedPeerId,
+                onPeerClick = selection.onPeerClick,
+                modifier = Modifier.weight(1f),
+            )
             talkPanel()
         }
     }
@@ -109,3 +119,6 @@ private fun MainContentPreview() {
         )
     }
 }
+
+
+private class PeerSelection(val selectedPeerId: DeviceId?, val onPeerClick: (DeviceId) -> Unit)

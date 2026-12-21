@@ -1,7 +1,6 @@
 package com.innercom.core.domain.audio
 
 import com.innercom.core.domain.identity.DeviceIdentityRepository
-import com.innercom.core.domain.model.DeviceId
 import com.innercom.core.domain.settings.AudioSettingsRepository
 import com.innercom.core.domain.settings.NetworkSettingsRepository
 import kotlinx.coroutines.flow.StateFlow
@@ -15,31 +14,55 @@ class TransmitAudioUseCase(
     private val networkSettingsRepository: NetworkSettingsRepository,
     private val audioSettingsRepository: AudioSettingsRepository,
     private val transmitter: AudioTransmitter,
+    private val localAudioState: LocalAudioState,
 ) {
     suspend operator fun invoke(target: TalkTarget) {
-        transmitter.transmit(
-            senderId = identityRepository.observe().first().id,
-            target = target,
-            audioSettings = audioSettingsRepository.observe().first(),
-            networkSettings = networkSettingsRepository.observe().first(),
-        )
+        localAudioState.setTransmitting(true)
+        try {
+            transmitter.transmit(
+                senderId = identityRepository.observe().first().id,
+                target = target,
+                audioSettings = audioSettingsRepository.observe().first(),
+                networkSettings = networkSettingsRepository.observe().first(),
+            )
+        } finally {
+            localAudioState.setTransmitting(false)
+        }
     }
 }
 
-/** Receives until cancelled, restarting when the identity or audio settings change. */
+/**
+ * Receives until cancelled, restarting when the identity or audio settings change. Paused while muted
+ * or transmitting, which also stops any talk being played.
+ */
 class RunAudioReceiverUseCase(
     private val identityRepository: DeviceIdentityRepository,
     private val audioSettingsRepository: AudioSettingsRepository,
+    private val localAudioState: LocalAudioState,
     private val receiver: AudioReceiver,
 ) {
     suspend operator fun invoke() {
-        combine(identityRepository.observe(), audioSettingsRepository.observe(), ::Pair)
-            .collectLatest { (identity, settings) -> receiver.run(identity.id, settings) }
+        combine(identityRepository.observe(), audioSettingsRepository.observe(), localAudioState.listening, ::Triple)
+            .collectLatest { (identity, settings, listening) ->
+                if (listening) receiver.run(identity.id, settings)
+            }
     }
 }
 
-class ObserveActiveSpeakerUseCase(
+class ObserveActiveTalkUseCase(
     private val receiver: AudioReceiver,
 ) {
-    operator fun invoke(): StateFlow<DeviceId?> = receiver.activeSpeaker
+    operator fun invoke(): StateFlow<IncomingTalk?> = receiver.activeTalk
+}
+
+class SetMutedUseCase(
+    private val localAudioState: LocalAudioState,
+) {
+    operator fun invoke(muted: Boolean) = localAudioState.setMuted(muted)
+}
+
+class ObserveMutedUseCase(
+    private val localAudioState: LocalAudioState,
+) {
+    operator fun invoke(): StateFlow<Boolean> = localAudioState.muted
 }

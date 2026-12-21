@@ -1,5 +1,6 @@
 package com.innercom.core.domain.discovery
 
+import com.innercom.core.domain.audio.LocalAudioState
 import com.innercom.core.domain.model.DeviceId
 import com.innercom.core.domain.model.DeviceIdentity
 import com.innercom.core.domain.model.PeerAddress
@@ -35,6 +36,7 @@ class DiscoveryEngineTest {
     private val transport = FakeTransport()
     private val serviceDiscovery = FakeServiceDiscovery()
     private val directory = PeerDirectory()
+    private val localAudioState = LocalAudioState()
 
     @Test
     fun `broadcasts own announce periodically`() = runEngineTest {
@@ -57,6 +59,29 @@ class DiscoveryEngineTest {
         assertEquals("Groovy Lamarr", peer.name)
         assertEquals(PeerStatus.REACHABLE, peer.status)
         assertTrue(transport.sentTo(peerAddress).any { it is Packet.Announce })
+    }
+
+    @Test
+    fun `muting is announced right away and repeatedly to known peers and by broadcast`() = runEngineTest {
+        receive(Packet.Announce(peerId, "Groovy Lamarr", PeerCapabilities.FULL, 47820), peerAddress)
+        val broadcastsBefore = transport.broadcasts.size
+        val unicastsBefore = transport.sentTo(peerAddress).count { it is Packet.Announce }
+
+        localAudioState.setMuted(true)
+        runCurrent()
+
+        val repetitions = settings.controlPacketRepetitions
+        val newBroadcasts = transport.broadcasts.drop(broadcastsBefore).filterIsInstance<Packet.Announce>()
+        val newUnicasts = transport.sentTo(peerAddress).filterIsInstance<Packet.Announce>().drop(unicastsBefore)
+        assertEquals(repetitions, newBroadcasts.count { it.muted })
+        assertEquals(repetitions, newUnicasts.count { it.muted })
+    }
+
+    @Test
+    fun `muted peer is listed as muted`() = runEngineTest {
+        receive(Packet.Announce(peerId, "Groovy Lamarr", PeerCapabilities.FULL, 47820, muted = true), peerAddress)
+
+        assertTrue(directory.peers.value.single().muted)
     }
 
     @Test
@@ -124,6 +149,7 @@ class DiscoveryEngineTest {
         directory = directory,
         clock = { scope.testScheduler.currentTime },
         logger = SilentLogger,
+        localAudioState = localAudioState,
         dispatcher = dispatcher,
     )
 

@@ -11,6 +11,8 @@ sealed interface Packet {
         val deviceName: String,
         val capabilities: PeerCapabilities,
         val port: Int,
+        /** The sender paused listening: send it no audio. Runtime state, so never put in the mDNS TXT record. */
+        val muted: Boolean = false,
     ) : Packet {
         init {
             require(deviceName.isNotEmpty()) { "Device name must not be empty" }

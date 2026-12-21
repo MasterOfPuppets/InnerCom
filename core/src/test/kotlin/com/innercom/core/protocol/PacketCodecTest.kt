@@ -16,6 +16,13 @@ class PacketCodecTest {
     }
 
     @Test
+    fun `announce round trips the muted flag alongside capabilities`() {
+        val muted = Packet.Announce(sender, "ab", PeerCapabilities.RECEIVE_ONLY, 47820, muted = true)
+
+        assertRoundTrip(muted)
+    }
+
+    @Test
     fun `heartbeat round trips`() {
         assertRoundTrip(Packet.Heartbeat(sender))
     }

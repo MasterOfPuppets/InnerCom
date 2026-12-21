@@ -44,6 +44,11 @@ class RecordingPlayback : AudioPlayback {
     val written = mutableListOf<Int>()
     var starts = 0
     var stops = 0
+    var aborts = 0
+
+    override fun abort() {
+        aborts++
+    }
 
     override fun start() {
         starts++

@@ -79,8 +79,12 @@ to `255.255.255.255` and to each local subnet broadcast address, on its configur
 |-----|--------------|
 | 0   | Can transmit |
 | 1   | Can receive  |
+| 2   | Muted (`ANNOUNCE` only) |
 
 Unknown bits must be ignored. A receive-only device (e.g. a TV without a microphone) announces `0b10`.
+
+Bit 2 is runtime presence, not a capability: it is set in `ANNOUNCE` while the user has muted the app and is
+never put in the mDNS `caps` TXT key (which only changes when the service is re-registered).
 
 ## 4. Behaviour
 
@@ -101,6 +105,12 @@ Unknown bits must be ignored. A receive-only device (e.g. a TV without a microph
 - If `AUDIO` arrives without a known `TALK_START`, the receiver treats it as an implicit start.
 - **Half-duplex:** a receiver plays one transmission at a time; packets of other speakers are ignored
   until the current transmission ends. Repeated control packets of a finished transmission are ignored.
+  A device does not play anything while it is transmitting itself.
+- **Mute:** a muted device ignores all incoming transmissions. When the user mutes or unmutes, the device
+  immediately sends `ANNOUNCE` by broadcast and by unicast to every known peer instead of waiting for the next
+  periodic announce. Senders must not send `TALK_START`/`AUDIO`/`TALK_END` to peers announced as muted.
+- **Floor control (UI policy, not enforced by the protocol):** a device should not start a transmission while it
+  is playing one from another peer.
 - A transmission without `TALK_END` ends after **500 ms** *(tunable, receiver-side)* without packets.
 - Receivers buffer **60 ms** *(tunable, receiver-side)* before playing, to absorb network jitter.
   Playout delay, stream timeout, bitrate and expected loss are local choices and do not affect interoperability.

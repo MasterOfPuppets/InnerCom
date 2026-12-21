@@ -6,6 +6,7 @@ import com.innercom.core.domain.time.Clock
 import com.innercom.core.logging.Logger
 import com.innercom.core.protocol.AudioFormat
 import com.innercom.core.protocol.Packet
+import com.innercom.core.protocol.TalkScope
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,14 +19,31 @@ private class IncomingStream(
     val talkId: Int,
     val decoder: AudioDecoder,
     val startedMillis: Long,
+    var scope: TalkScope,
+    val buffer: JitterBuffer,
 ) {
-    val buffer = JitterBuffer()
     var lastPacketMillis = startedMillis
     var ended = false
     var playing = false
     var consecutiveMissing = 0
+    var framesPlayed = 0
+    var framesReplaced = 0
+    var underruns = 0
+    var framesReceived = 0
+    var framesRejected = 0
 
     fun matches(senderId: DeviceId, talkId: Int) = this.senderId == senderId && this.talkId == talkId
+}
+
+/** Last talk that ended, kept across receiver restarts (mute, own transmission). Confined to the playout thread. */
+internal class TalkHistory {
+    private var lastFinished: Pair<DeviceId, Int>? = null
+
+    fun isFinished(senderId: DeviceId, talkId: Int) = lastFinished == senderId to talkId
+
+    fun markFinished(senderId: DeviceId, talkId: Int) {
+        lastFinished = senderId to talkId
+    }
 }
 
 /** Single-threaded playout state machine: waits for a stream, buffers it, then plays one frame per tick. */
@@ -36,17 +54,17 @@ internal class PlayoutLoop(
     private val playback: AudioPlayback,
     private val clock: Clock,
     private val logger: Logger,
-    private val activeSpeaker: MutableStateFlow<DeviceId?>,
+    private val activeTalk: MutableStateFlow<IncomingTalk?>,
+    private val history: TalkHistory,
 ) {
 
     private var current: IncomingStream? = null
-    private var lastFinished: Pair<DeviceId, Int>? = null
 
     suspend fun run() {
         try {
             while (currentCoroutineContext().isActive) step()
         } finally {
-            current?.let(::finish)
+            current?.let(::interrupt)
         }
     }
 
@@ -54,7 +72,7 @@ internal class PlayoutLoop(
         val stream = current ?: return accept(inbox.receive())
         drainInbox()
         when {
-            shouldFinish(stream) -> finish(stream)
+            shouldFinish(stream) -> finish(stream, finishReason(stream))
             !stream.playing -> primeOrWait(stream)
             else -> playNextFrame(stream)
         }
@@ -66,29 +84,40 @@ internal class PlayoutLoop(
 
     private fun accept(packet: Packet) {
         when (packet) {
-            is Packet.TalkStart -> streamFor(packet.senderId, packet.talkId)
+            is Packet.TalkStart -> onTalkStart(packet)
             is Packet.Audio -> onAudio(packet)
             is Packet.TalkEnd -> currentMatching(packet.senderId, packet.talkId)?.ended = true
             else -> Unit
         }
     }
 
+    private fun onTalkStart(packet: Packet.TalkStart) {
+        val stream = streamFor(packet.senderId, packet.talkId, packet.scope) ?: return
+        if (stream.scope == packet.scope) return
+        stream.scope = packet.scope
+        activeTalk.value = IncomingTalk(stream.senderId, packet.scope)
+    }
+
     private fun onAudio(packet: Packet.Audio) {
-        val stream = streamFor(packet.senderId, packet.talkId) ?: return
-        stream.buffer.push(packet.frameIndex, packet.opusFrame)
+        val stream = streamFor(packet.senderId, packet.talkId, TalkScope.GENERAL) ?: return
+        stream.framesReceived++
+        if (!stream.buffer.push(packet.frameIndex, packet.opusFrame)) stream.framesRejected++
         stream.lastPacketMillis = now()
     }
 
     /** Starts a stream when idle; packets of other speakers or of a finished talk are ignored. */
-    private fun streamFor(senderId: DeviceId, talkId: Int): IncomingStream? {
+    private fun streamFor(senderId: DeviceId, talkId: Int, scope: TalkScope): IncomingStream? {
         currentMatching(senderId, talkId)?.let { return it }
-        if (current != null || lastFinished == senderId to talkId) return null
-        return IncomingStream(senderId, talkId, codecFactory.createDecoder(), now()).also {
+        if (current != null || history.isFinished(senderId, talkId)) return null
+        return IncomingStream(senderId, talkId, codecFactory.createDecoder(), now(), scope, newJitterBuffer()).also {
             current = it
-            activeSpeaker.value = senderId
+            activeTalk.value = IncomingTalk(senderId, scope)
             logger.info(TAG, "Receiving talk $talkId from $senderId")
         }
     }
+
+    /** Latency may grow by this much over the playout delay before old frames are dropped to catch up. */
+    private fun newJitterBuffer() = JitterBuffer(maxBufferedFrames = settings.playoutDelayFrames + LATENCY_MARGIN_FRAMES)
 
     private fun currentMatching(senderId: DeviceId, talkId: Int) = current?.takeIf { it.matches(senderId, talkId) }
 
@@ -116,16 +145,19 @@ internal class PlayoutLoop(
             silence()
         }
         playback.write(pcm)
+        stream.framesPlayed++
     }
 
     private fun decodeNext(stream: IncomingStream): ShortArray = when (val frame = stream.buffer.pop()) {
         is PlayoutFrame.Available -> stream.decoder.decode(frame.opusFrame).also { stream.consecutiveMissing = 0 }
         is PlayoutFrame.Missing -> replaceMissing(stream, frame.nextFrame)
+        PlayoutFrame.Empty -> replaceMissing(stream, nextFrame = null).also { stream.underruns++ }
     }
 
     /** Concealment sounds unnatural when stretched, so long gaps fall back to silence. */
     private fun replaceMissing(stream: IncomingStream, nextFrame: ByteArray?): ShortArray {
         stream.consecutiveMissing++
+        stream.framesReplaced++
         if (nextFrame != null) return stream.decoder.recover(nextFrame)
         if (stream.consecutiveMissing <= MAX_CONCEALED_FRAMES) return stream.decoder.conceal()
         return silence()
@@ -137,13 +169,31 @@ internal class PlayoutLoop(
         return drained || timedOut
     }
 
-    private fun finish(stream: IncomingStream) {
+    private fun finishReason(stream: IncomingStream) = if (stream.ended) "ended" else "timed out"
+
+    /** A talk cut short (mute, own transmission) is remembered as finished so it is not rejoined midway. */
+    private fun interrupt(stream: IncomingStream) {
+        if (stream.playing) playback.abort()
+        release(stream, reason = "interrupted")
+    }
+
+    private fun finish(stream: IncomingStream, reason: String) {
         if (stream.playing) playback.stop()
+        release(stream, reason)
+    }
+
+    private fun release(stream: IncomingStream, reason: String) {
         stream.decoder.close()
         current = null
-        lastFinished = stream.senderId to stream.talkId
-        activeSpeaker.value = null
-        logger.info(TAG, "Talk ${stream.talkId} finished")
+        history.markFinished(stream.senderId, stream.talkId)
+        activeTalk.value = null
+        logger.info(
+            TAG,
+            "Talk ${stream.talkId} $reason after ${now() - stream.startedMillis} ms: " +
+                "received ${stream.framesReceived} frames (${stream.framesRejected} late or duplicate), " +
+                "played ${stream.framesPlayed} (${stream.framesReplaced} replaced, ${stream.underruns} underruns, " +
+                "${stream.buffer.droppedForLatency} dropped for latency)",
+        )
     }
 
     private fun silence() = ShortArray(AudioFormat.SAMPLES_PER_FRAME)
@@ -153,5 +203,6 @@ internal class PlayoutLoop(
     private companion object {
         const val TAG = "AudioReceiver"
         const val MAX_CONCEALED_FRAMES = 5
+        const val LATENCY_MARGIN_FRAMES = 10
     }
 }

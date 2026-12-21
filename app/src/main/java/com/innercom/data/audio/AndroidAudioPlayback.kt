@@ -21,16 +21,34 @@ class AndroidAudioPlayback(
     override fun start() {
         val activeTrack = track ?: createTrack().also { track = it }
         activeTrack.play()
+        logger.debug(TAG, "Started: playState=${activeTrack.playState} device=${activeTrack.routedDevice?.productName}")
+        if (activeTrack.playState != AudioTrack.PLAYSTATE_PLAYING) logger.warn(TAG, "Track did not start playing")
     }
 
     override suspend fun write(pcm: ShortArray) {
         val activeTrack = track ?: throw AudioDeviceException("Playback not started")
         val written = activeTrack.write(pcm, 0, pcm.size, AudioTrack.WRITE_BLOCKING)
-        if (written < 0) logger.warn(TAG, "Speaker write failed: $written")
+        if (written == AudioTrack.ERROR_DEAD_OBJECT) return recreateDeadTrack()
+        if (written < pcm.size) logger.warn(TAG, "Short speaker write: $written of ${pcm.size}, playState=${activeTrack.playState}")
+    }
+
+    /** The audio server invalidates tracks (e.g. on route or policy changes); a dead track stays silent forever. */
+    private fun recreateDeadTrack() {
+        logger.warn(TAG, "Speaker track died, recreating it")
+        close()
+        start()
     }
 
     override fun stop() {
-        track?.stop()
+        val activeTrack = track ?: return
+        logger.debug(TAG, "Stopping: underruns=${activeTrack.underrunCount} head=${activeTrack.playbackHeadPosition}")
+        activeTrack.stop()
+    }
+
+    override fun abort() {
+        val activeTrack = track ?: return
+        logger.debug(TAG, "Aborted: underruns=${activeTrack.underrunCount} head=${activeTrack.playbackHeadPosition}")
+        close()
     }
 
     override fun close() {
@@ -57,7 +75,10 @@ class AndroidAudioPlayback(
             .setTransferMode(AudioTrack.MODE_STREAM)
             .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
             .build()
-        if (created.state == AudioTrack.STATE_INITIALIZED) return created
+        if (created.state == AudioTrack.STATE_INITIALIZED) {
+            logger.info(TAG, "Track created: session=${created.audioSessionId}")
+            return created
+        }
         created.release()
         throw AudioDeviceException("Speaker could not be initialised")
     }

@@ -48,7 +48,7 @@ object PacketCodec {
 
     private fun writeAnnounce(writer: ByteWriter, packet: Packet.Announce) {
         val nameBytes = packet.deviceName.encodeToByteArray()
-        writer.writeByte(packet.capabilities.toBitmask())
+        writer.writeByte(packet.capabilities.toBitmask() or mutedBit(packet.muted))
         writer.writeShort(packet.port)
         writer.writeByte(nameBytes.size)
         writer.writeBytes(nameBytes)
@@ -90,13 +90,17 @@ object PacketCodec {
         }
 
     private fun decodeAnnounce(reader: ByteReader, senderId: DeviceId): DecodeResult {
-        val capabilities = PeerCapabilities.fromBitmask(reader.readUnsignedByte())
+        val capabilitiesByte = reader.readUnsignedByte()
+        val capabilities = PeerCapabilities.fromBitmask(capabilitiesByte)
+        val muted = capabilitiesByte and ProtocolSpec.ANNOUNCE_MUTED_BIT != 0
         val port = reader.readUnsignedShort()
         val nameLength = reader.readUnsignedByte()
         if (!isValidAnnounce(port, nameLength)) return failure(DecodeError.MALFORMED)
         val name = decodeUtf8(reader.readBytes(nameLength)) ?: return failure(DecodeError.MALFORMED)
-        return success(Packet.Announce(senderId, name, capabilities, port))
+        return success(Packet.Announce(senderId, name, capabilities, port, muted))
     }
+
+    private fun mutedBit(muted: Boolean) = if (muted) ProtocolSpec.ANNOUNCE_MUTED_BIT else 0
 
     private fun isValidAnnounce(port: Int, nameLength: Int): Boolean =
         port != 0 && nameLength in 1..ProtocolSpec.MAX_DEVICE_NAME_BYTES

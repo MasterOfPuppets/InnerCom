@@ -6,13 +6,15 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -21,6 +23,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -37,68 +42,150 @@ fun TalkPanel(modifier: Modifier = Modifier, viewModel: TalkViewModel = koinView
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) viewModel.onMicrophonePermissionDenied()
     }
+    val requestMicrophoneIfMissing = {
+        val missing = !hasMicrophonePermission(context)
+        if (missing) permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        missing
+    }
 
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        FilterChip(
+            selected = state.isMuted,
+            onClick = viewModel::onMuteToggle,
+            label = { Text(stringResource(if (state.isMuted) R.string.talk_muted else R.string.talk_mute)) },
+        )
         StatusText(state)
+        TargetText(state)
+        if (state.canTalkToEveryone && !state.isTalkingToEveryone) {
+            HintText(stringResource(R.string.talk_slide_up_hint))
+        }
         TalkButton(
-            isTransmitting = state.isTransmitting,
-            onPress = {
-                if (!hasMicrophonePermission(context)) {
-                    permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                    return@TalkButton false
-                }
-                viewModel.onTalkPressed()
-                true
-            },
-            onRelease = viewModel::onTalkReleased,
+            state = state,
+            callbacks = TalkGestureCallbacks(
+                onPress = { if (requestMicrophoneIfMissing()) null else viewModel.onTalkPressed() },
+                onEnterEveryoneZone = viewModel::onTalkToEveryone,
+                onRelease = viewModel::onTalkReleased,
+            ),
         )
     }
 }
 
+/**
+ * [onPress] returns null when the gesture must be abandoned (e.g. a permission dialog opened), otherwise
+ * whether a talk started. Either way the finger may still slide up to talk to everyone.
+ */
+private class TalkGestureCallbacks(
+    val onPress: () -> Boolean?,
+    val onEnterEveryoneZone: () -> Boolean,
+    val onRelease: () -> Unit,
+)
+
 @Composable
 private fun StatusText(state: TalkUiState) {
+    val incoming = state.incoming
     val text = when {
         state.error != null -> stringResource(messageFor(state.error))
-        state.isReceiving -> state.activeSpeakerName?.let { stringResource(R.string.talk_receiving_from, it) }
-            ?: stringResource(R.string.talk_receiving_unknown)
+        incoming != null -> incomingText(incoming)
         else -> ""
     }
     val color = if (state.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
     Text(text = text, color = color, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
 }
 
-/** [onPress] returns whether a transmission started, so a refused press does not trigger [onRelease]. */
 @Composable
-private fun TalkButton(isTransmitting: Boolean, onPress: () -> Boolean, onRelease: () -> Unit) {
-    val currentOnPress by rememberUpdatedState(onPress)
-    val currentOnRelease by rememberUpdatedState(onRelease)
-    val color = if (isTransmitting) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+private fun incomingText(incoming: IncomingTalkUi): String {
+    val name = incoming.speakerName ?: return stringResource(R.string.talk_receiving_unknown)
+    return stringResource(if (incoming.isDirect) R.string.talk_receiving_direct_from else R.string.talk_receiving_from, name)
+}
+
+@Composable
+private fun TargetText(state: TalkUiState) {
+    val target = state.target
+    val text = when {
+        state.isTalkingToEveryone -> stringResource(R.string.talk_target_everyone)
+        target != null && target.muted -> stringResource(R.string.talk_target_muted, target.name)
+        target != null -> stringResource(R.string.talk_target, target.name)
+        state.hasPeers -> stringResource(R.string.talk_target_choose)
+        else -> stringResource(R.string.talk_target_nobody)
+    }
+    Text(text = text, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+}
+
+@Composable
+private fun HintText(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+    )
+}
+
+@Composable
+private fun TalkButton(state: TalkUiState, callbacks: TalkGestureCallbacks) {
+    val currentCallbacks by rememberUpdatedState(callbacks)
+    val enabled = state.canTalkToTarget || state.canTalkToEveryone || state.isTransmitting
     Surface(
         shape = CircleShape,
-        color = color,
+        color = buttonColor(state),
         modifier = Modifier
-            .size(160.dp)
-            .pointerInput(Unit) {
-                detectTapGestures(onPress = {
-                    if (!currentOnPress()) return@detectTapGestures
-                    tryAwaitRelease()
-                    currentOnRelease()
-                })
-            },
+            .size(BUTTON_SIZE)
+            .pointerInput(enabled) { if (enabled) detectTalkGesture { currentCallbacks } },
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
-                text = stringResource(if (isTransmitting) R.string.talk_button_transmitting else R.string.talk_button_idle),
+                text = stringResource(buttonLabel(state)),
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onPrimary,
+                color = buttonTextColor(state),
                 textAlign = TextAlign.Center,
             )
         }
     }
+}
+
+/** Press to talk to the target; slide above the button to switch to everyone until release. */
+private suspend fun PointerInputScope.detectTalkGesture(
+    callbacks: () -> TalkGestureCallbacks,
+) = awaitEachGesture {
+    val down = awaitFirstDown()
+    var talking = callbacks().onPress() ?: return@awaitEachGesture
+    var toEveryone = false
+    val everyoneZoneY = -EVERYONE_ZONE_OFFSET.toPx()
+    while (true) {
+        val change: PointerInputChange = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+        if (!change.pressed) break
+        change.consume()
+        if (!toEveryone && change.position.y < everyoneZoneY && callbacks().onEnterEveryoneZone()) {
+            toEveryone = true
+            talking = true
+        }
+    }
+    if (talking) callbacks().onRelease()
+}
+
+@Composable
+private fun buttonColor(state: TalkUiState): Color = when {
+    state.isTransmitting -> MaterialTheme.colorScheme.error
+    state.canTalkToTarget -> MaterialTheme.colorScheme.primary
+    else -> MaterialTheme.colorScheme.surfaceVariant
+}
+
+@Composable
+private fun buttonTextColor(state: TalkUiState): Color = when {
+    state.isTransmitting -> MaterialTheme.colorScheme.onError
+    state.canTalkToTarget -> MaterialTheme.colorScheme.onPrimary
+    else -> MaterialTheme.colorScheme.onSurfaceVariant
+}
+
+@StringRes
+private fun buttonLabel(state: TalkUiState): Int = when {
+    state.isTransmitting -> R.string.talk_button_transmitting
+    state.isChannelBusy -> R.string.talk_button_busy
+    else -> R.string.talk_button_idle
 }
 
 @StringRes
@@ -109,3 +196,6 @@ private fun messageFor(error: TalkError): Int = when (error) {
 
 private fun hasMicrophonePermission(context: Context) =
     context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+private val BUTTON_SIZE = 160.dp
+private val EVERYONE_ZONE_OFFSET = 48.dp

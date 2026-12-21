@@ -19,6 +19,12 @@ interface AudioPlayback : AutoCloseable {
 
     /** Plays out what was already written, then stops. */
     fun stop()
+
+    /**
+     * Stops at once, discarding queued audio, for a talk cut short. Implementations must leave no state behind:
+     * restarting a draining output right away is unreliable on some devices.
+     */
+    fun abort()
 }
 
 class AudioDeviceException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
