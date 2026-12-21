@@ -12,11 +12,13 @@ import com.innercom.core.domain.audio.AudioDeviceException
 import com.innercom.core.domain.feedback.FeedbackOutput
 import com.innercom.core.logging.Logger
 import com.innercom.core.protocol.AudioFormat
+import com.innercom.data.audio.AndroidAudioRouter
 import kotlinx.coroutines.delay
 
-/** Plays each tone on its own static track so cues never interfere with the voice stream. */
+/** Plays each tone on its own static track so cues never interfere with the voice stream; same route as the voice. */
 class AndroidFeedbackOutput(
     context: Context,
+    private val router: AndroidAudioRouter,
     private val logger: Logger,
 ) : FeedbackOutput {
 
@@ -29,12 +31,14 @@ class AndroidFeedbackOutput(
             logger.warn(TAG, "Tone skipped", error)
             return
         }
+        router.acquire()
         try {
             track.setVolume(volume)
             track.play()
             delay(durationMillis(pcm) + TAIL_MILLIS)
         } finally {
             track.release()
+            router.release()
         }
     }
 
@@ -47,7 +51,7 @@ class AndroidFeedbackOutput(
         val track = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build(),
             )

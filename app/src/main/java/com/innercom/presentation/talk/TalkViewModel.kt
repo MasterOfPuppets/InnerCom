@@ -2,7 +2,11 @@ package com.innercom.presentation.talk
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.innercom.core.domain.audio.ApplyAudioOutputUseCase
 import com.innercom.core.domain.audio.AudioCodecException
+import com.innercom.core.domain.audio.AudioOutput
+import com.innercom.core.domain.audio.ObserveAudioOutputUseCase
+import com.innercom.core.domain.audio.SelectAudioOutputUseCase
 import com.innercom.core.domain.audio.AudioDeviceException
 import com.innercom.core.domain.audio.IncomingTalk
 import com.innercom.core.domain.audio.ObserveActiveTalkUseCase
@@ -51,6 +55,7 @@ data class TalkUiState(
     val hasPeers: Boolean = false,
     val incoming: IncomingTalkUi? = null,
     val isMuted: Boolean = false,
+    val output: AudioOutput = AudioOutput.DEFAULT,
     val error: TalkError? = null,
 ) {
     /** Half-duplex: nobody may start talking over a transmission being received. */
@@ -73,6 +78,9 @@ class TalkViewModel(
     private val observeMuted: ObserveMutedUseCase,
     private val setMuted: SetMutedUseCase,
     private val targetSelector: TalkTargetSelector,
+    private val observeAudioOutput: ObserveAudioOutputUseCase,
+    private val selectAudioOutput: SelectAudioOutputUseCase,
+    private val applyAudioOutput: ApplyAudioOutputUseCase,
     private val logger: Logger,
 ) : ViewModel() {
 
@@ -87,6 +95,8 @@ class TalkViewModel(
         viewModelScope.launch { collectTargetAndPeers() }
         viewModelScope.launch { collectActiveTalk() }
         viewModelScope.launch { collectMuted() }
+        viewModelScope.launch { applyAudioOutput() }
+        viewModelScope.launch { observeAudioOutput().collect { output -> mutableState.update { it.copy(output = output) } } }
     }
 
     fun onPeerClick(peerId: DeviceId) {
@@ -115,6 +125,11 @@ class TalkViewModel(
 
     fun onMuteToggle() {
         setMuted(!state.value.isMuted)
+    }
+
+    fun onOutputToggle() {
+        val next = state.value.output.toggled()
+        viewModelScope.launch { selectAudioOutput(next) }
     }
 
     fun onMicrophonePermissionDenied() {

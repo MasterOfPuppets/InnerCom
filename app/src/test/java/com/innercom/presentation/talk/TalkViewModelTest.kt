@@ -1,6 +1,12 @@
 package com.innercom.presentation.talk
 
+import com.innercom.core.domain.audio.ApplyAudioOutputUseCase
 import com.innercom.core.domain.audio.AudioCapture
+import com.innercom.core.domain.audio.AudioOutput
+import com.innercom.core.domain.audio.AudioOutputRepository
+import com.innercom.core.domain.audio.AudioOutputRouter
+import com.innercom.core.domain.audio.ObserveAudioOutputUseCase
+import com.innercom.core.domain.audio.SelectAudioOutputUseCase
 import com.innercom.core.domain.audio.AudioCodecFactory
 import com.innercom.core.domain.audio.AudioDecoder
 import com.innercom.core.domain.audio.AudioDeviceException
@@ -43,6 +49,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -75,6 +82,8 @@ class TalkViewModelTest {
     private val directory = PeerDirectory()
     private val transport = IdleTransport()
     private val localAudioState = LocalAudioState()
+    private val outputRepository = InMemoryAudioOutputRepository()
+    private val router = RecordingRouter()
     private val alice = peer(2, "Alice")
     private val bob = peer(3, "Bob")
 
@@ -192,6 +201,17 @@ class TalkViewModelTest {
     }
 
     @Test
+    fun `output toggle is stored and applied to the router`() {
+        val viewModel = createViewModel(capture = endlessCapture())
+        assertEquals(AudioOutput.SPEAKER, router.applied.last())
+
+        viewModel.onOutputToggle()
+
+        assertEquals(AudioOutput.EARPIECE, viewModel.state.value.output)
+        assertEquals(AudioOutput.EARPIECE, router.applied.last())
+    }
+
+    @Test
     fun `microphone failure is reported and stops transmitting`() {
         directory.publish(listOf(alice))
         val viewModel = createViewModel(capture = failingCapture())
@@ -229,6 +249,9 @@ class TalkViewModelTest {
             ObserveMutedUseCase(localAudioState),
             SetMutedUseCase(localAudioState),
             TalkTargetSelector(),
+            ObserveAudioOutputUseCase(outputRepository),
+            SelectAudioOutputUseCase(outputRepository),
+            ApplyAudioOutputUseCase(outputRepository, router),
             RecordingLogger(),
         )
     }
@@ -308,5 +331,20 @@ class TalkViewModelTest {
     private class SilentFeedbackOutput : FeedbackOutput {
         override suspend fun playTone(pcm: ShortArray, volume: Float) = Unit
         override fun vibrate() = Unit
+    }
+
+    private class InMemoryAudioOutputRepository : AudioOutputRepository {
+        private val output = MutableStateFlow(AudioOutput.DEFAULT)
+        override fun observe(): Flow<AudioOutput> = output
+        override suspend fun select(output: AudioOutput) {
+            this.output.value = output
+        }
+    }
+
+    private class RecordingRouter : AudioOutputRouter {
+        val applied = mutableListOf<AudioOutput>()
+        override fun setPreferredOutput(output: AudioOutput) {
+            applied += output
+        }
     }
 }

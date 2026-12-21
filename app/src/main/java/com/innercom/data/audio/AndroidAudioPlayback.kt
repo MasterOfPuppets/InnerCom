@@ -9,16 +9,19 @@ import com.innercom.core.logging.Logger
 import com.innercom.core.protocol.AudioFormat
 
 /**
- * Speaker output. Kept alive between transmissions to avoid start-up latency.
- * Media usage routes to the loudspeaker; earpiece routing comes with the output toggle.
+ * Voice output. Kept alive between transmissions to avoid start-up latency. Uses voice-communication
+ * usage so [AndroidAudioRouter] can send it to the earpiece; the route is held while playing.
  */
 class AndroidAudioPlayback(
+    private val router: AndroidAudioRouter,
     private val logger: Logger,
 ) : AudioPlayback {
 
     private var track: AudioTrack? = null
+    private var holdsRoute = false
 
     override fun start() {
+        holdRoute()
         val activeTrack = track ?: createTrack().also { track = it }
         activeTrack.play()
         logger.debug(TAG, "Started: playState=${activeTrack.playState} device=${activeTrack.routedDevice?.productName}")
@@ -43,6 +46,7 @@ class AndroidAudioPlayback(
         val activeTrack = track ?: return
         logger.debug(TAG, "Stopping: underruns=${activeTrack.underrunCount} head=${activeTrack.playbackHeadPosition}")
         activeTrack.stop()
+        releaseRoute()
     }
 
     override fun abort() {
@@ -54,13 +58,26 @@ class AndroidAudioPlayback(
     override fun close() {
         track?.release()
         track = null
+        releaseRoute()
+    }
+
+    private fun holdRoute() {
+        if (holdsRoute) return
+        router.acquire()
+        holdsRoute = true
+    }
+
+    private fun releaseRoute() {
+        if (!holdsRoute) return
+        router.release()
+        holdsRoute = false
     }
 
     private fun createTrack(): AudioTrack {
         val created = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build(),
             )

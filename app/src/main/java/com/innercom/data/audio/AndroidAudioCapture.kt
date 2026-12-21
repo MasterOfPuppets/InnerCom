@@ -21,6 +21,7 @@ import kotlinx.coroutines.isActive
 
 class AndroidAudioCapture(
     private val context: Context,
+    private val router: AndroidAudioRouter,
     private val dispatcher: CoroutineDispatcher,
     private val logger: Logger,
 ) : AudioCapture {
@@ -28,6 +29,7 @@ class AndroidAudioCapture(
     override fun frames(): Flow<ShortArray> = flow {
         val recorder = createRecorder()
         val effects = VoiceEffects.attach(recorder.audioSessionId, logger)
+        router.acquire()
         try {
             startRecording(recorder)
             emitFrames(recorder)
@@ -35,6 +37,7 @@ class AndroidAudioCapture(
             stopQuietly(recorder)
             effects.release()
             recorder.release()
+            router.release()
         }
     }.flowOn(dispatcher)
 

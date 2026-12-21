@@ -34,6 +34,8 @@
     <string name="talk_error_microphone">Could not use the microphone</string>
     <string name="talk_mute">Mute</string>
     <string name="talk_muted">Muted</string>
+    <string name="talk_output_speaker">Speaker</string>
+    <string name="talk_output_earpiece">Earpiece</string>
     <string name="talk_target">To: %1$s</string>
     <string name="talk_target_everyone">To: everyone</string>
     <string name="talk_target_muted">%1$s has muted InnerCom</string>

@@ -11,9 +11,11 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -33,6 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.innercom.R
+import com.innercom.core.domain.audio.AudioOutput
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
@@ -53,11 +56,7 @@ fun TalkPanel(modifier: Modifier = Modifier, viewModel: TalkViewModel = koinView
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        FilterChip(
-            selected = state.isMuted,
-            onClick = viewModel::onMuteToggle,
-            label = { Text(stringResource(if (state.isMuted) R.string.talk_muted else R.string.talk_mute)) },
-        )
+        AudioControls(state, onMuteToggle = viewModel::onMuteToggle, onOutputToggle = viewModel::onOutputToggle)
         StatusText(state)
         TargetText(state)
         if (state.canTalkToEveryone && !state.isTalkingToEveryone) {
@@ -83,6 +82,27 @@ private class TalkGestureCallbacks(
     val onEnterEveryoneZone: () -> Boolean,
     val onRelease: () -> Unit,
 )
+
+@Composable
+private fun AudioControls(state: TalkUiState, onMuteToggle: () -> Unit, onOutputToggle: () -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(
+            selected = state.isMuted,
+            onClick = onMuteToggle,
+            label = { Text(stringResource(if (state.isMuted) R.string.talk_muted else R.string.talk_mute)) },
+        )
+        AssistChip(
+            onClick = onOutputToggle,
+            label = { Text(stringResource(outputLabel(state.output))) },
+        )
+    }
+}
+
+@StringRes
+private fun outputLabel(output: AudioOutput): Int = when (output) {
+    AudioOutput.SPEAKER -> R.string.talk_output_speaker
+    AudioOutput.EARPIECE -> R.string.talk_output_earpiece
+}
 
 @Composable
 private fun StatusText(state: TalkUiState) {

@@ -46,6 +46,8 @@ Mantém o código modular para facilitar estas adições futuras:
 - Replay da última mensagem recebida (cache local).
 - Mapeamento de botões físicos (volume / auriculares Bluetooth).
 - Ligação sem router (Wi-Fi Direct / Hotspot) e versão Desktop.
+- **Alerta silencioso em *mute*:** quando alguém fala para um dispositivo em *mute*, mostrar um sinal visual sem som (ex.: ecrã a piscar) para o utilizador saber que o estão a chamar.
+  - Hoje quem envia não manda nada a pares em *mute*; exigirá enviar-lhes pelo menos o `TALK_START` (ou um pacote próprio de chamada) e documentá-lo em `docs/protocol.md`.
 - **"Chamar" um dispositivo com a app fechada (apenas se for viável):** notificação push que acorda a app no destinatário.
   - Com a app terminada, nada escuta na LAN, logo não há solução 100% local; exigiria push via internet (ex.: FCM com mensagens de alta prioridade) e um servidor de relay.
   - Por colidir com os princípios *Zero Cloud / Zero Contas*, só avançar como funcionalidade **opcional e desligada por omissão**, sem contas nem dados pessoais (apenas tokens anónimos).

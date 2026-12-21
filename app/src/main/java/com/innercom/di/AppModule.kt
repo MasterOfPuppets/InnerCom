@@ -5,7 +5,14 @@ import com.innercom.core.domain.audio.AudioCodecFactory
 import com.innercom.core.domain.audio.AudioPlayback
 import com.innercom.core.domain.audio.AudioReceiver
 import com.innercom.core.domain.audio.AudioTransmitter
+import com.innercom.core.domain.audio.ApplyAudioOutputUseCase
+import com.innercom.core.domain.audio.AudioOutputRepository
+import com.innercom.core.domain.audio.AudioOutputRouter
 import com.innercom.core.domain.audio.LocalAudioState
+import com.innercom.core.domain.audio.ObserveAudioOutputUseCase
+import com.innercom.core.domain.audio.SelectAudioOutputUseCase
+import com.innercom.data.audio.AndroidAudioRouter
+import com.innercom.data.settings.DataStoreAudioOutputRepository
 import com.innercom.core.domain.audio.ObserveActiveTalkUseCase
 import com.innercom.core.domain.audio.ObserveMutedUseCase
 import com.innercom.core.domain.audio.RunIncomingTalkCuesUseCase
@@ -72,10 +79,13 @@ val dataModule = module {
     single<AudioSettingsRepository> { DataStoreAudioSettingsRepository(get(), get()) }
     single { AudioDispatchers() }
     single<AudioCodecFactory> { OpusCodecFactory() }
-    single<AudioCapture> { AndroidAudioCapture(androidContext(), get<AudioDispatchers>().capture, get()) }
-    single<AudioPlayback> { AndroidAudioPlayback(get()) }
+    single { AndroidAudioRouter(androidContext(), get()) }
+    single<AudioOutputRouter> { get<AndroidAudioRouter>() }
+    single<AudioOutputRepository> { DataStoreAudioOutputRepository(get(), get()) }
+    single<AudioCapture> { AndroidAudioCapture(androidContext(), get(), get<AudioDispatchers>().capture, get()) }
+    single<AudioPlayback> { AndroidAudioPlayback(get(), get()) }
     single<FeedbackSettingsRepository> { DataStoreFeedbackSettingsRepository(get(), get()) }
-    single<FeedbackOutput> { AndroidFeedbackOutput(androidContext(), get()) }
+    single<FeedbackOutput> { AndroidFeedbackOutput(androidContext(), get(), get()) }
 }
 
 val domainModule = module {
@@ -98,6 +108,9 @@ val domainModule = module {
     factoryOf(::RunAudioReceiverUseCase)
     factoryOf(::ObserveActiveTalkUseCase)
     factoryOf(::RunIncomingTalkCuesUseCase)
+    factoryOf(::ObserveAudioOutputUseCase)
+    factoryOf(::SelectAudioOutputUseCase)
+    factoryOf(::ApplyAudioOutputUseCase)
     factoryOf(::SetMutedUseCase)
     factoryOf(::ObserveMutedUseCase)
 }
