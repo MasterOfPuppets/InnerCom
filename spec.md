@@ -56,10 +56,19 @@ Mantém o código modular para facilitar estas adições futuras:
 - Modo *Toggle* (travar PTT), VOX (ativação por voz) e *Full-Duplex*.
 - Replay da última mensagem recebida (cache local).
 - Mapeamento de botões físicos (volume / auriculares Bluetooth).
-- Ligação sem router (Wi-Fi Direct / Hotspot) e versão Desktop.
+- Ligação sem router (Wi-Fi Direct / Hotspot).
+- **Clientes noutras plataformas** (por ordem de prioridade):
+  1. **Ponte para browser:** um dispositivo da rede (telemóvel Android ou PC) serve uma página web e faz a ponte WebSocket/WebRTC ↔ protocolo UDP, para que iPhones e outros dispositivos sem app se juntem ao InnerCom pelo browser, sem instalar nada.
+     - A validar: o browser só dá acesso ao microfone em contexto seguro (HTTPS), o que numa LAN obriga a um certificado aceite pelo dispositivo; e o Safari suspende a página com o ecrã bloqueado, por isso só funciona com a página aberta.
+  2. **Versão desktop (PC):** cliente nativo que fala o protocolo diretamente; pode também alojar a ponte para browser.
+  3. **Android TV:** cliente "só ouvir" (sem microfone), já previsto nas capacidades do protocolo.
+  4. **iOS nativo:** improvável; só se a app tiver muita procura. Exige Mac, Swift e conta paga de programador Apple, e o iOS restringe rede local e segundo plano.
 - Secção "Avançado" nas definições para os valores de rede (porta UDP, heartbeat, timeouts).
 - **Alerta silencioso em *mute*:** quando alguém fala para um dispositivo em *mute*, mostrar um sinal visual sem som (ex.: ecrã a piscar) para o utilizador saber que o estão a chamar.
   - Hoje quem envia não manda nada a pares em *mute*; exigirá enviar-lhes pelo menos o `TALK_START` (ou um pacote próprio de chamada) e documentá-lo em `docs/protocol.md`.
+  - **Transcrição (speech-to-text):** o alerta mostra também o texto do que foi dito. Particularmente útil em Android TV.
+    - Tem de funcionar offline (reconhecimento no dispositivo, sem serviços na cloud).
+    - A decidir: transcrever em quem fala (envia texto, funciona em recetores sem reconhecimento de voz, como muitas TVs) ou em quem recebe (exige enviar-lhe o áudio mesmo em *mute*).
 - **"Chamar" um dispositivo com a app fechada (apenas se for viável):** notificação push que acorda a app no destinatário.
   - Com a app terminada, nada escuta na LAN, logo não há solução 100% local; exigiria push via internet (ex.: FCM com mensagens de alta prioridade) e um servidor de relay.
   - Por colidir com os princípios *Zero Cloud / Zero Contas*, só avançar como funcionalidade **opcional e desligada por omissão**, sem contas nem dados pessoais (apenas tokens anónimos).

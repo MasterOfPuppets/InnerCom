@@ -72,7 +72,18 @@ The wire protocol is documented in [`docs/protocol.md`](docs/protocol.md). It is
 
 ## Roadmap
 
-Planned, not implemented yet: named channels with PIN, end-to-end encryption, toggle/VOX/full-duplex modes, replay of the last message, hardware button mapping, Wi-Fi Direct, a desktop version and a silent visual alert for muted devices. See [`spec.md`](spec.md).
+Planned, not implemented yet:
+
+- **Other platforms**, in this order:
+  1. A browser bridge: a device on the network serves a web page and relays its audio, so iPhones and other devices can join from the browser without installing anything.
+  2. A desktop version.
+  3. Android TV as a listen-only device.
+  4. A native iOS app, if it proves feasible.
+- Named channels with PIN and end-to-end encryption.
+- Toggle, VOX and full-duplex modes, and replay of the last message.
+- Hardware button mapping, Wi-Fi Direct and a silent visual alert for muted devices.
+
+See [`spec.md`](spec.md) for details.
 
 ## License
 
