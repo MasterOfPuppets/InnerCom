@@ -68,7 +68,7 @@ Mantém o código modular para facilitar estas adições futuras:
   - Hoje quem envia não manda nada a pares em *mute*; exigirá enviar-lhes pelo menos o `TALK_START` (ou um pacote próprio de chamada) e documentá-lo em `docs/protocol.md`.
   - **Transcrição (speech-to-text):** o alerta mostra também o texto do que foi dito. Particularmente útil em Android TV.
     - Tem de funcionar offline (reconhecimento no dispositivo, sem serviços na cloud).
-    - A decidir: transcrever em quem fala (envia texto, funciona em recetores sem reconhecimento de voz, como muitas TVs) ou em quem recebe (exige enviar-lhe o áudio mesmo em *mute*).
+    - Decidido: a transcrição é feita em quem fala e enviada como texto num pacote novo (ex.: `TRANSCRIPT`, com o ID da conversa e o texto UTF-8, repetido como os pacotes de controlo), documentado em `docs/protocol.md`. Assim funciona em recetores sem reconhecimento de voz, como muitas TVs, e não é preciso enviar áudio a quem está em *mute*.
 - **"Chamar" um dispositivo com a app fechada (apenas se for viável):** notificação push que acorda a app no destinatário.
   - Com a app terminada, nada escuta na LAN, logo não há solução 100% local; exigiria push via internet (ex.: FCM com mensagens de alta prioridade) e um servidor de relay.
   - Por colidir com os princípios *Zero Cloud / Zero Contas*, só avançar como funcionalidade **opcional e desligada por omissão**, sem contas nem dados pessoais (apenas tokens anónimos).
