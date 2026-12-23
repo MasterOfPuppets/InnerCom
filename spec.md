@@ -57,9 +57,18 @@ Mantém o código modular para facilitar estas adições futuras:
 - Replay da última mensagem recebida (cache local).
 - Mapeamento de botões físicos (volume / auriculares Bluetooth).
 - Ligação sem router (Wi-Fi Direct / Hotspot).
+- **Modo gerido (gestor desktop) — direção estratégica:** transformar o InnerCom numa central de comunicação interna para empresas, sobre os dispositivos que os funcionários já têm (próprios ou fornecidos pela empresa), sem hardware dedicado.
+  - **Dois modos:** sem gestor, o sistema funciona em modo ad hoc, como hoje (caso doméstico, zero configuração). Com um gestor na rede, ganha gestão. O modo ad hoc nunca deixa de funcionar sozinho.
+  - **Registo único por QR:** o funcionário lê uma vez o QR do gestor; o gestor fica a saber para sempre que dispositivo é de que pessoa.
+  - **Gestão:** diretório de pessoas e nomes ("extensões"), grupos de difusão (ex.: cozinha, armazém, receção), adicionar e remover pessoas de grupos, bloquear o acesso (ex.: quando um funcionário sai), vista de conjunto de quem está ligado. Aloja também a ponte para browser e os certificados.
+  - **Segurança obrigatória:** os dispositivos só aceitam ordens assinadas pelo gestor em que se registaram, e o áudio entre dispositivos registados é encriptado com chaves distribuídas pelo gestor. Bloquear alguém implica rodar as chaves, para que o dispositivo bloqueado deixe de ouvir e falar mesmo continuando na mesma rede. Usa os campos de flags reservados no cabeçalho do protocolo.
+  - **Retransmissor:** em redes de empresa com isolamento entre clientes, multicast bloqueado ou várias sub-redes, os dispositivos falam através do gestor.
+  - **Posicionamento:** os sistemas com hardware próprio (Motorola, Nokia, Zebra, Vocera, Theatro) não são concorrência direta; o alvo são pequenos e médios negócios que querem usar os telemóveis que já existem.
 - **Clientes noutras plataformas** (por ordem de prioridade):
   1. **Ponte para browser:** um dispositivo da rede (telemóvel Android ou PC) serve uma página web e faz a ponte WebSocket/WebRTC ↔ protocolo UDP, para que iPhones e outros dispositivos sem app se juntem ao InnerCom pelo browser, sem instalar nada.
      - A validar: o browser só dá acesso ao microfone em contexto seguro (HTTPS), o que numa LAN obriga a um certificado aceite pelo dispositivo; e o Safari suspende a página com o ecrã bloqueado, por isso só funciona com a página aberta.
+     - Endereço: qualquer Android com o InnerCom pode ser ponte e mostra um código QR com o endereço atual (ex.: `https://192.168.1.80:47821`), lido pela câmara do iPhone. Um nome fixo `innercom.local` (Bonjour) fica por testar no Android; um IP reservado no router é opcional.
+     - Primeiro passo: protótipo para confirmar se o Safari dá acesso ao microfone com um certificado gerado pela ponte (aceitando o aviso) ou se é preciso instalar um perfil com o certificado no iPhone.
   2. **Versão desktop (PC):** cliente nativo que fala o protocolo diretamente; pode também alojar a ponte para browser.
   3. **Android TV:** cliente "só ouvir" (sem microfone), já previsto nas capacidades do protocolo.
   4. **iOS nativo:** improvável; só se a app tiver muita procura. Exige Mac, Swift e conta paga de programador Apple, e o iOS restringe rede local e segundo plano.
